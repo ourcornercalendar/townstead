@@ -270,11 +270,48 @@ export default defineSchema({
         v.literal("SINGLE_DAY"),
         v.literal("DAILY_RANGE"),
         v.literal("MONTHLY_DAY"),
-        v.literal("MONTHLY_ORDINAL_WEEKDAY")
+        v.literal("MONTHLY_ORDINAL_WEEKDAY"),
+        // Every N days — "every other day", every third day. The nearest
+        // thing before this was DAILY_RANGE, which is a run of consecutive
+        // days and cannot skip any.
+        v.literal("EVERY_N_DAYS"),
+        // One event on several weekdays — Mon/Wed/Fri — repeating every N
+        // weeks. MONTHLY_ORDINAL_WEEKDAY handles one weekday at a time and
+        // counts ordinals within a month, so a fortnightly class restarted
+        // at the first week of every month rather than keeping its cadence.
+        v.literal("WEEKLY_DAYS")
       )
     ),
     startsOn: v.optional(v.number()),
     endsOn: v.optional(v.number()),
+
+    // EVERY_N_DAYS / WEEKLY_DAYS: the gap. 1 is every day / every week, 2 is
+    // every other, and so on. Absent means 1.
+    repeatInterval: v.optional(v.number()),
+
+    // WEEKLY_DAYS: which weekdays, one event covering all of them.
+    repeatWeekdays: v.optional(
+      v.array(
+        v.union(
+          v.literal("MONDAY"),
+          v.literal("TUESDAY"),
+          v.literal("WEDNESDAY"),
+          v.literal("THURSDAY"),
+          v.literal("FRIDAY"),
+          v.literal("SATURDAY"),
+          v.literal("SUNDAY")
+        )
+      )
+    ),
+
+    // Stop after this many occurrences, counted from the first one rather
+    // than per calendar year — otherwise "runs 8 times" would quietly mean
+    // eight times a year, for ever.
+    repeatCount: v.optional(v.number()),
+
+    // Dates this repeat skips: a weekly class that does not run on Christmas.
+    // Local midnight timestamps, matched to the day rather than the instant.
+    skipDates: v.optional(v.array(v.number())),
     monthlyOrdinal: v.optional(
       v.union(
         v.literal("EVERY"),

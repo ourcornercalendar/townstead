@@ -136,6 +136,8 @@ export const eventSchema = z.object({
       "DAILY_RANGE",
       "MONTHLY_DAY",
       "MONTHLY_ORDINAL_WEEKDAY",
+      "EVERY_N_DAYS",
+      "WEEKLY_DAYS",
     ])
     .optional(),
   startsOn: z.number().optional(),
@@ -165,6 +167,28 @@ export const eventSchema = z.object({
     ])
     .optional(),
   monthlyMonthSelector: z.enum(["EVERY", "EVEN", "ODD"]).optional(),
+  // How big the gap is: days for "every few days", weeks for the weekday
+  // patterns. Absent means every one. Capped at a year so a typo cannot
+  // produce a schedule with a single date in it and no explanation.
+  repeatInterval: z.number().int().min(1).max(365).optional(),
+  repeatWeekdays: z
+    .array(
+      z.enum([
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY",
+        "SATURDAY",
+        "SUNDAY",
+      ])
+    )
+    .optional(),
+  // Stop after this many dates instead of on an end date.
+  repeatCount: z.number().int().min(1).max(500).optional(),
+  // Dates this repeat skips: a holiday, a week off. Day-accurate, so the
+  // time of day in the stored value does not matter.
+  skipDates: z.array(z.number()).optional(),
   calendarEditionIds: z.array(z.string()).optional(),
   // Optional on purpose. Categories are the owner's own filing scheme, added
   // to a calendar that already has years of events in it, so an event without
@@ -180,11 +204,28 @@ export const eventSchema = z.object({
       message: "Date is required",
     });
   }
-  if (scheduleType !== "SINGLE_DAY" && !value.endsOn && !value.endDate) {
+  // The two granular patterns can stop either on a date or after a number of
+  // occurrences, so a repeat count satisfies the end requirement for them.
+  const countsAsEnd =
+    Boolean(value.endsOn) ||
+    Boolean(value.endDate) ||
+    ((scheduleType === "EVERY_N_DAYS" || scheduleType === "WEEKLY_DAYS") &&
+      Boolean(value.repeatCount));
+  if (scheduleType !== "SINGLE_DAY" && !countsAsEnd) {
     ctx.addIssue({
       code: "custom",
       path: ["endsOn"],
-      message: "End date is required for repeating events",
+      message:
+        scheduleType === "EVERY_N_DAYS" || scheduleType === "WEEKLY_DAYS"
+          ? "Give an end date, or a number of times to repeat"
+          : "End date is required for repeating events",
+    });
+  }
+  if (scheduleType === "WEEKLY_DAYS" && !value.repeatWeekdays?.length) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["repeatWeekdays"],
+      message: "Pick at least one day of the week",
     });
   }
   if (

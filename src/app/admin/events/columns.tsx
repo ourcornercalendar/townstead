@@ -18,7 +18,11 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableColumnHeader } from "@/components/shared/data-table-column-header";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
-import { formatEventSchedule, getEffectiveScheduleType } from "@/lib/events/recurrence";
+import {
+  formatEventSchedule,
+  getEffectiveScheduleType,
+  type EventScheduleType,
+} from "@/lib/events/recurrence";
 
 type Event = Doc<"events">;
 
@@ -147,6 +151,17 @@ function ActionsCell({
   );
 }
 
+const RECURRING_LABELS: Record<EventScheduleType, string | null> = {
+  // null means the badge is decided by isYearly instead, which is what a
+  // single-day event repeating every year has always shown.
+  SINGLE_DAY: null,
+  DAILY_RANGE: "Daily",
+  MONTHLY_DAY: "Monthly Day",
+  MONTHLY_ORDINAL_WEEKDAY: "Monthly Weekday",
+  EVERY_N_DAYS: "Every few days",
+  WEEKLY_DAYS: "Weekdays",
+};
+
 export function columns({
   onEdit,
   onRepeat,
@@ -238,14 +253,11 @@ export function columns({
       cell: ({ row }) => {
         const scheduleType = getEffectiveScheduleType(row.original);
         if (scheduleType === "SINGLE_DAY" && !row.original.isYearly) return null;
-        const label =
-          scheduleType === "DAILY_RANGE"
-            ? "Daily"
-            : scheduleType === "MONTHLY_DAY"
-              ? "Monthly Day"
-              : scheduleType === "MONTHLY_ORDINAL_WEEKDAY"
-                ? "Monthly Weekday"
-                : "Yearly";
+        // A lookup rather than a chain of ifs, and typed by schedule type on
+        // purpose: the chain this replaced ended in "Yearly", so every
+        // pattern added afterwards was quietly badged Yearly in this table.
+        // A missing entry here is now a compile error instead.
+        const label = RECURRING_LABELS[scheduleType] ?? "Yearly";
         return (
           <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 dark:bg-blue-500/20 dark:text-blue-300">
             {label}

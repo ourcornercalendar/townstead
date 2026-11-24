@@ -474,7 +474,12 @@ export const insertEvent = mutation({
         v.literal("SINGLE_DAY"),
         v.literal("DAILY_RANGE"),
         v.literal("MONTHLY_DAY"),
-        v.literal("MONTHLY_ORDINAL_WEEKDAY")
+        v.literal("MONTHLY_ORDINAL_WEEKDAY"),
+        // The granular patterns. Nothing being migrated from the old system
+        // uses these, but an export taken from this app and imported back
+        // would be rejected without them, which is a puzzle nobody needs.
+        v.literal("EVERY_N_DAYS"),
+        v.literal("WEEKLY_DAYS")
       )
     ),
     startsOn: v.optional(v.number()),

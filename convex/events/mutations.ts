@@ -101,7 +101,9 @@ export const create = mutation({
         v.literal("SINGLE_DAY"),
         v.literal("DAILY_RANGE"),
         v.literal("MONTHLY_DAY"),
-        v.literal("MONTHLY_ORDINAL_WEEKDAY")
+        v.literal("MONTHLY_ORDINAL_WEEKDAY"),
+        v.literal("EVERY_N_DAYS"),
+        v.literal("WEEKLY_DAYS")
       )
     ),
     startsOn: v.optional(v.number()),
@@ -133,6 +135,36 @@ export const create = mutation({
     monthlyMonthSelector: v.optional(
       v.union(v.literal("EVERY"), v.literal("EVEN"), v.literal("ODD"))
     ),
+    // The repeat details. Nullable for the same reason as categoryId below:
+    // an argument passed as undefined never arrives, so it is spread out of
+    // existence and the patch leaves the old value in place. Switching an
+    // event from "every other day" back to a single day would then leave the
+    // interval, the weekdays and the skipped dates behind it, and the
+    // calendar would go on repeating an event the form says happens once.
+    // null is the explicit "clear it".
+    //
+    // The gap: days for EVERY_N_DAYS, weeks for WEEKLY_DAYS. Absent means 1.
+    repeatInterval: v.optional(v.union(v.number(), v.null())),
+    repeatWeekdays: v.optional(
+      v.union(
+        v.array(
+          v.union(
+            v.literal("MONDAY"),
+            v.literal("TUESDAY"),
+            v.literal("WEDNESDAY"),
+            v.literal("THURSDAY"),
+            v.literal("FRIDAY"),
+            v.literal("SATURDAY"),
+            v.literal("SUNDAY")
+          )
+        ),
+        v.null()
+      )
+    ),
+    // Stop after this many dates instead of on an end date.
+    repeatCount: v.optional(v.union(v.number(), v.null())),
+    // Dates the repeat skips. Matched by day, not by instant.
+    skipDates: v.optional(v.union(v.array(v.number()), v.null())),
     calendarEditionIds: v.optional(v.array(v.id("calendarEditions"))),
     // Where in the printed square: 1 at the top, down to the floor. See
     // lib/events/print-priority. The old three-band value is still accepted
@@ -176,9 +208,17 @@ export const create = mutation({
     }
     // null is the form's way of saying "no category"; the stored shape for
     // that is simply an absent field.
-    const { categoryId, ...rest } = args;
+    const {
+      categoryId,
+      repeatInterval,
+      repeatWeekdays,
+      repeatCount,
+      skipDates,
+      ...rest
+    } = args;
     return await ctx.db.insert("events", {
       ...rest,
+      ...repeatFields({ repeatInterval, repeatWeekdays, repeatCount, skipDates }),
       categoryId: categoryId ?? undefined,
 
       isApproved,
@@ -203,7 +243,9 @@ export const update = mutation({
         v.literal("SINGLE_DAY"),
         v.literal("DAILY_RANGE"),
         v.literal("MONTHLY_DAY"),
-        v.literal("MONTHLY_ORDINAL_WEEKDAY")
+        v.literal("MONTHLY_ORDINAL_WEEKDAY"),
+        v.literal("EVERY_N_DAYS"),
+        v.literal("WEEKLY_DAYS")
       )
     ),
     startsOn: v.optional(v.number()),
@@ -235,6 +277,36 @@ export const update = mutation({
     monthlyMonthSelector: v.optional(
       v.union(v.literal("EVERY"), v.literal("EVEN"), v.literal("ODD"))
     ),
+    // The repeat details. Nullable for the same reason as categoryId below:
+    // an argument passed as undefined never arrives, so it is spread out of
+    // existence and the patch leaves the old value in place. Switching an
+    // event from "every other day" back to a single day would then leave the
+    // interval, the weekdays and the skipped dates behind it, and the
+    // calendar would go on repeating an event the form says happens once.
+    // null is the explicit "clear it".
+    //
+    // The gap: days for EVERY_N_DAYS, weeks for WEEKLY_DAYS. Absent means 1.
+    repeatInterval: v.optional(v.union(v.number(), v.null())),
+    repeatWeekdays: v.optional(
+      v.union(
+        v.array(
+          v.union(
+            v.literal("MONDAY"),
+            v.literal("TUESDAY"),
+            v.literal("WEDNESDAY"),
+            v.literal("THURSDAY"),
+            v.literal("FRIDAY"),
+            v.literal("SATURDAY"),
+            v.literal("SUNDAY")
+          )
+        ),
+        v.null()
+      )
+    ),
+    // Stop after this many dates instead of on an end date.
+    repeatCount: v.optional(v.union(v.number(), v.null())),
+    // Dates the repeat skips. Matched by day, not by instant.
+    skipDates: v.optional(v.union(v.array(v.number()), v.null())),
     calendarEditionIds: v.optional(v.array(v.id("calendarEditions"))),
     // Where in the printed square: 1 at the top, down to the floor. See
     // lib/events/print-priority. The old three-band value is still accepted
@@ -261,9 +333,18 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     await requireEventAccess(ctx, await ctx.db.get(args.id), "update");
-    const { id, categoryId, ...fields } = args;
+    const {
+      id,
+      categoryId,
+      repeatInterval,
+      repeatWeekdays,
+      repeatCount,
+      skipDates,
+      ...fields
+    } = args;
     await ctx.db.patch(id, {
       ...fields,
+      ...repeatFields({ repeatInterval, repeatWeekdays, repeatCount, skipDates }),
       // Absent stays absent (leave it alone); null becomes undefined, which
       // is what actually removes the field.
       ...(categoryId !== undefined
@@ -393,3 +474,44 @@ export const generateUploadUrl = mutation({
     return await ctx.storage.generateUploadUrl();
   },
 });
+
+/**
+ * Turns the nullable repeat fields into the shape the database stores.
+ *
+ * null means "clear it", and the value that clears a field in a patch is
+ * undefined -- so these have to be written out explicitly rather than
+ * spread, because a key that is simply missing leaves the old value alone.
+ * A field the caller did not mention at all is left out of the result, which
+ * is how "don't touch it" stays distinct from "remove it".
+ */
+type RepeatWeekday = Exclude<
+  Doc<"events">["repeatWeekdays"],
+  undefined
+>[number];
+
+function repeatFields(args: {
+  repeatInterval?: number | null;
+  repeatWeekdays?: RepeatWeekday[] | null;
+  repeatCount?: number | null;
+  skipDates?: number[] | null;
+}) {
+  const fields: {
+    repeatInterval?: number;
+    repeatWeekdays?: RepeatWeekday[];
+    repeatCount?: number;
+    skipDates?: number[];
+  } = {};
+  if (args.repeatInterval !== undefined) {
+    fields.repeatInterval = args.repeatInterval ?? undefined;
+  }
+  if (args.repeatWeekdays !== undefined) {
+    fields.repeatWeekdays = args.repeatWeekdays ?? undefined;
+  }
+  if (args.repeatCount !== undefined) {
+    fields.repeatCount = args.repeatCount ?? undefined;
+  }
+  if (args.skipDates !== undefined) {
+    fields.skipDates = args.skipDates ?? undefined;
+  }
+  return fields;
+}

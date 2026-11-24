@@ -32,6 +32,10 @@ import {
   priorityOf,
 } from "@/lib/events/print-priority";
 import { DatePicker } from "@/components/ui/date-picker";
+import {
+  describeCrowding,
+  summariseCrowding,
+} from "@/lib/events/crowding";
 import { SquarePreview } from "@/components/shared/square-preview";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -55,7 +59,7 @@ import {
 } from "@/components/ui/dialog";
 import { ImageUpload } from "@/components/shared/image-upload";
 import { toast } from "sonner";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { CircleHelp } from "lucide-react";
 import {
@@ -63,8 +67,33 @@ import {
   EVENT_ORDINAL_OPTIONS,
   EVENT_SCHEDULE_TYPES,
   EVENT_WEEKDAY_OPTIONS,
+  REPEAT_INTERVAL_OPTIONS,
   type EventScheduleType,
 } from "@/lib/events/recurrence";
+
+/**
+ * The gap between dates, as a number the schedule can actually use.
+ *
+ * Anything not a whole number above 1 means "every one", which is the same
+ * thing as no interval at all -- so it is stored as nothing rather than as a
+ * 1 that has to be read past everywhere else.
+ */
+function cleanRepeatInterval(value: unknown): number | null {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isFinite(n)) return null;
+  const whole = Math.round(n);
+  if (whole <= 1) return null;
+  return Math.min(365, whole);
+}
+
+/** How many times to repeat, or null for "until the end date". */
+function cleanRepeatCount(value: unknown): number | null {
+  const n = typeof value === "string" ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isFinite(n)) return null;
+  const whole = Math.round(n);
+  if (whole < 1) return null;
+  return Math.min(500, whole);
+}
 
 /**
  * Sentinel for the "No category" option. Radix Select reads an empty string
@@ -134,6 +163,24 @@ const SCHEDULE_HELP = [
     icon: "bg-fuchsia-500 text-white",
     tag: "Pattern",
   },
+  {
+    title: "Every day, or every few days",
+    description:
+      "Use this to repeat on a rhythm of days: every day, every other day, every third day, and so on.",
+    example: "Example: every other day through the fair, or every third day of a two-week clinic.",
+    accent: "bg-indigo-50 border-indigo-200",
+    icon: "bg-indigo-500 text-white",
+    tag: "Every N days",
+  },
+  {
+    title: "On chosen weekdays, every week or few weeks",
+    description:
+      "Use this to pick the days of the week it happens on, and whether it happens every week, every other week, or less often.",
+    example: "Example: every Monday, Wednesday and Friday, or every other Tuesday.",
+    accent: "bg-rose-50 border-rose-200",
+    icon: "bg-rose-500 text-white",
+    tag: "Weekdays",
+  },
 ];
 
 const SCHEDULE_DESCRIPTIONS: Record<EventScheduleType, string> = {
@@ -145,6 +192,10 @@ const SCHEDULE_DESCRIPTIONS: Record<EventScheduleType, string> = {
     "Repeats on selected day-of-month positions between the start and end dates.",
   MONTHLY_ORDINAL_WEEKDAY:
     "Repeats on selected weekday positions for every, even, or odd months between the start and end dates.",
+  EVERY_N_DAYS:
+    "Repeats on a rhythm of days -- every day, every other day, every third day -- counted from the start date.",
+  WEEKLY_DAYS:
+    "Repeats on the days of the week you choose. It can happen every week, or every second or third week.",
 };
 
 interface EventFormProps {
@@ -262,6 +313,10 @@ export function EventForm({
       monthlyOrdinal: "FIRST",
       monthlyWeekday: "MONDAY",
       monthlyMonthSelector: "EVERY",
+      repeatInterval: 1,
+      repeatWeekdays: [],
+      repeatCount: undefined,
+      skipDates: [],
       printPriority: DEFAULT_PRIORITY,
       isScusd: false,
       isYearly: false,
@@ -290,6 +345,69 @@ export function EventForm({
   const isMonthlySchedule =
     scheduleType === "MONTHLY_DAY" ||
     scheduleType === "MONTHLY_ORDINAL_WEEKDAY";
+  const isEveryNDays = scheduleType === "EVERY_N_DAYS";
+  const isWeeklyDays = scheduleType === "WEEKLY_DAYS";
+  // The two patterns that can stop after a number of times instead of on a
+  // date, and the only two that take an interval.
+  const isCountable = isEveryNDays || isWeeklyDays;
+
+  // What this repeat is about to do to the printed calendar. Worked out from
+  // the form as it stands, against everything already on the calendar --
+  // minus the event being edited, which would otherwise compete with itself
+  // for its own square and make every date look full.
+  const watchedEnd = form.watch("endsOn");
+  const watchedInterval = form.watch("repeatInterval");
+  const watchedWeekdays = form.watch("repeatWeekdays");
+  const watchedCount = form.watch("repeatCount");
+  const watchedSkipDates = form.watch("skipDates");
+  const watchedOrdinal = form.watch("monthlyOrdinal");
+  const watchedMonthlyWeekday = form.watch("monthlyWeekday");
+  const watchedMonthSelector = form.watch("monthlyMonthSelector");
+  const crowdingWarning = useMemo(() => {
+    if (!watchedStart) return null;
+    const others = (orgEvents ?? []).filter(
+      (event) => event._id !== editing?._id
+    );
+    try {
+      return describeCrowding(
+        summariseCrowding({
+          draft: {
+            date: watchedStart,
+            startsOn: watchedStart,
+            endsOn: watchedEnd,
+            scheduleType,
+            monthlyOrdinal: watchedOrdinal,
+            monthlyWeekday: watchedMonthlyWeekday,
+            monthlyMonthSelector: watchedMonthSelector,
+            repeatInterval: watchedInterval,
+            repeatWeekdays: watchedWeekdays,
+            repeatCount: watchedCount,
+            skipDates: watchedSkipDates ?? [],
+          },
+          existing: others,
+          year: assumedYear,
+        }),
+        { year: assumedYear }
+      );
+    } catch {
+      // A half-typed form is not worth an error dialog.
+      return null;
+    }
+  }, [
+    editing?._id,
+    orgEvents,
+    scheduleType,
+    watchedStart,
+    watchedEnd,
+    watchedInterval,
+    watchedWeekdays,
+    watchedCount,
+    watchedSkipDates,
+    watchedOrdinal,
+    watchedMonthlyWeekday,
+    watchedMonthSelector,
+    assumedYear,
+  ]);
 
   // Editing fills the form from the event being changed; copying fills it
   // from the event being repeated. Same fields either way — the difference
@@ -309,6 +427,10 @@ export function EventForm({
         monthlyOrdinal: source.monthlyOrdinal ?? "FIRST",
         monthlyWeekday: source.monthlyWeekday ?? "MONDAY",
         monthlyMonthSelector: source.monthlyMonthSelector ?? "EVERY",
+        repeatInterval: source.repeatInterval ?? 1,
+        repeatWeekdays: source.repeatWeekdays ?? [],
+        repeatCount: source.repeatCount ?? undefined,
+        skipDates: source.skipDates ?? [],
         // Reads the number, falling back to the old band, so opening an
         // event saved before this change shows where it actually prints.
         printPriority: priorityOf(source),
@@ -330,6 +452,10 @@ export function EventForm({
         monthlyOrdinal: "FIRST",
         monthlyWeekday: "MONDAY",
         monthlyMonthSelector: "EVERY",
+        repeatInterval: 1,
+        repeatWeekdays: [],
+        repeatCount: undefined,
+        skipDates: [],
         printPriority: DEFAULT_PRIORITY,
         isScusd: false,
         isYearly: false,
@@ -385,6 +511,28 @@ export function EventForm({
           values.scheduleType === "MONTHLY_ORDINAL_WEEKDAY"
             ? values.monthlyMonthSelector ?? "EVERY"
             : undefined,
+        // null, not undefined, for every one of these -- same reason as
+        // categoryId below. An argument passed as undefined never reaches the
+        // mutation, so changing a repeating event back to a single day would
+        // leave its interval, its weekdays and its skipped dates behind, and
+        // the calendar would go on repeating an event the form says happens
+        // once. null is what actually clears a field.
+        repeatInterval: isCountable
+          ? cleanRepeatInterval(values.repeatInterval)
+          : null,
+        repeatWeekdays:
+          values.scheduleType === "WEEKLY_DAYS"
+            ? values.repeatWeekdays ?? []
+            : null,
+        repeatCount: isCountable
+          ? cleanRepeatCount(values.repeatCount)
+          : null,
+        // Skipped dates survive every repeating pattern, but not a switch
+        // back to a single date, where there is nothing left to skip.
+        skipDates:
+          values.scheduleType && values.scheduleType !== "SINGLE_DAY"
+            ? (values.skipDates ?? []).slice().sort((a, b) => a - b)
+            : null,
         name: values.name,
         description: values.description || undefined,
         date: values.startsOn ?? values.date,
@@ -813,6 +961,282 @@ export function EventForm({
                       </FormItem>
                     )}
                   />
+                </div>
+              )}
+              {isEveryNDays && (
+                <FormField
+                  control={form.control}
+                  name="repeatInterval"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>How often</FormLabel>
+                      <FormControl>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {REPEAT_INTERVAL_OPTIONS.map((option) => (
+                            <Button
+                              key={option}
+                              type="button"
+                              variant={
+                                (field.value ?? 1) === option
+                                  ? "default"
+                                  : "outline"
+                              }
+                              size="sm"
+                              onClick={() => field.onChange(option)}
+                            >
+                              {option === 1
+                                ? "Every day"
+                                : option === 2
+                                  ? "Every other day"
+                                  : `Every ${option} days`}
+                            </Button>
+                          ))}
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">
+                              or every
+                            </span>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={365}
+                              className="w-20"
+                              aria-label="Repeat every this many days"
+                              value={field.value ?? 1}
+                              onChange={(event) =>
+                                field.onChange(
+                                  event.target.value === ""
+                                    ? 1
+                                    : Number(event.target.value)
+                                )
+                              }
+                            />
+                            <span className="text-sm text-muted-foreground">
+                              days
+                            </span>
+                          </div>
+                        </div>
+                      </FormControl>
+                      <FormDescription>
+                        Counted from the start date, so the rhythm carries on
+                        through the end of a month and into the next year.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+              {isWeeklyDays && (
+                <div className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="repeatWeekdays"
+                    render={({ field }) => {
+                      const chosen = field.value ?? [];
+                      return (
+                        <FormItem>
+                          <FormLabel>Which days of the week</FormLabel>
+                          <FormControl>
+                            <div className="flex flex-wrap gap-3">
+                              {EVENT_WEEKDAY_OPTIONS.map((option) => (
+                                <label
+                                  key={option.value}
+                                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                                >
+                                  <Checkbox
+                                    checked={chosen.includes(option.value)}
+                                    onCheckedChange={(checked) =>
+                                      field.onChange(
+                                        checked
+                                          ? [...chosen, option.value]
+                                          : chosen.filter(
+                                              (day) => day !== option.value
+                                            )
+                                      )
+                                    }
+                                  />
+                                  {option.label}
+                                </label>
+                              ))}
+                            </div>
+                          </FormControl>
+                          <FormDescription>
+                            Pick as many as you need. Monday, Wednesday and
+                            Friday is three choices, not three events.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      );
+                    }}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="repeatInterval"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>How often</FormLabel>
+                        <FormControl>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {REPEAT_INTERVAL_OPTIONS.map((option) => (
+                              <Button
+                                key={option}
+                                type="button"
+                                variant={
+                                  (field.value ?? 1) === option
+                                    ? "default"
+                                    : "outline"
+                                }
+                                size="sm"
+                                onClick={() => field.onChange(option)}
+                              >
+                                {option === 1
+                                  ? "Every week"
+                                  : option === 2
+                                    ? "Every other week"
+                                    : `Every ${option} weeks`}
+                              </Button>
+                            ))}
+                          </div>
+                        </FormControl>
+                        <FormDescription>
+                          Counted from the week of the start date. Every other
+                          week stays fortnightly all year, which is not the
+                          same as the second and fourth week of each month.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              )}
+              {isCountable && (
+                <FormField
+                  control={form.control}
+                  name="repeatCount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Stop after a number of times</FormLabel>
+                      <FormControl>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={500}
+                            className="w-24"
+                            placeholder="Any"
+                            aria-label="Stop after this many times"
+                            value={field.value ?? ""}
+                            onChange={(event) =>
+                              field.onChange(
+                                event.target.value === ""
+                                  ? undefined
+                                  : Number(event.target.value)
+                              )
+                            }
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            times
+                          </span>
+                          {field.value ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => field.onChange(undefined)}
+                            >
+                              Clear
+                            </Button>
+                          ) : null}
+                        </div>
+                      </FormControl>
+                      <FormDescription>
+                        Leave this empty to repeat until the end date. A
+                        skipped date does not use up one of the times.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+              {requiresEndDate && (
+                <FormField
+                  control={form.control}
+                  name="skipDates"
+                  render={({ field }) => {
+                    const skipped = (field.value ?? [])
+                      .slice()
+                      .sort((a, b) => a - b);
+                    return (
+                      <FormItem>
+                        <FormLabel>Skip these dates</FormLabel>
+                        <FormControl>
+                          <div className="space-y-2 sm:max-w-sm">
+                            <DatePicker
+                              key={`skip-${skipped.length}`}
+                              value={undefined}
+                              onChange={(value) => {
+                                if (!value) return;
+                                const day = new Date(value);
+                                const atMidnight = new Date(
+                                  day.getFullYear(),
+                                  day.getMonth(),
+                                  day.getDate()
+                                ).getTime();
+                                if (skipped.includes(atMidnight)) return;
+                                field.onChange([...skipped, atMidnight]);
+                              }}
+                              placeholder="Add a date to skip"
+                              buttonClassName="w-full"
+                              assumeYear={assumedYear}
+                              hideClear
+                            />
+                            {skipped.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {skipped.map((day) => (
+                                  <Button
+                                    key={day}
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      field.onChange(
+                                        skipped.filter((kept) => kept !== day)
+                                      )
+                                    }
+                                  >
+                                    {new Date(day).toLocaleDateString("en-US", {
+                                      month: "short",
+                                      day: "numeric",
+                                      year: "numeric",
+                                    })}
+                                    <span aria-hidden className="ml-2">
+                                      &times;
+                                    </span>
+                                    <span className="sr-only">
+                                      Stop skipping this date
+                                    </span>
+                                  </Button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </FormControl>
+                        <FormDescription>
+                          For a holiday or a week off. The repeat carries on
+                          either side of it. Click a date to put it back.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
+                />
+              )}
+              {crowdingWarning && (
+                <div
+                  data-testid="crowding-warning"
+                  className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <p className="font-medium">Before you save</p>
+                  <p>{crowdingWarning}</p>
                 </div>
               )}
               {/*
