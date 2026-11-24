@@ -21,6 +21,8 @@ import {
 } from "@/components/ui/popover";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 
 /**
  * The calendar as it will print, on screen.
@@ -260,7 +262,7 @@ function PreviewEvent({
           !event.isApproved && "italic opacity-70"
         )}
       >
-        {event.name}
+        <EventTitle name={event.name} />
       </span>
     </>
   );
@@ -271,7 +273,7 @@ function PreviewEvent({
         data-testid="preview-event"
         data-priority={event.priority}
         className="truncate px-0.5 text-[11px] leading-tight"
-        title={event.name}
+        title={plainEventTitle(event.name)}
       >
         {label}
       </div>
@@ -300,14 +302,17 @@ function PreviewEvent({
       <PopoverTrigger
         data-testid="preview-event"
         data-priority={event.priority}
-        title={`${event.name} — position ${event.priority}`}
+        title={`${plainEventTitle(event.name)} — position ${event.priority}`}
         className="w-full truncate rounded px-0.5 text-left text-[11px] leading-tight hover:bg-accent"
       >
         {label}
       </PopoverTrigger>
       <PopoverContent className="w-60" align="start">
-        <p className="truncate text-sm font-semibold" title={event.name}>
-          {event.name}
+        <p
+          className="truncate text-sm font-semibold"
+          title={plainEventTitle(event.name)}
+        >
+          <EventTitle name={event.name} />
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Where it sits in this square.

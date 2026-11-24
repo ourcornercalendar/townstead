@@ -65,6 +65,9 @@ export function buildEventExportMonthGroups(
     items: monthEvents
       .sort((a, b) => a.date - b.date)
       .map(({ event, date }) => ({
+        // The markers stay: the printed list draws the runs, and the
+        // preview of it renders them. Anything that needs a plain string
+        // calls plainEventTitle itself.
         name: event.name,
         dateStr: format(new Date(date), "EEE, MMM d, yyyy"),
         times: formatEventTimes(event),

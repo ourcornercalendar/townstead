@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useOrg } from "@/hooks/use-org";
+import { plainEventTitle } from "@/lib/events/title-format";
 import { PageHeader } from "@/components/shared/page-header";
 import { TableSkeleton } from "@/components/shared/table-skeleton";
 import { DataTable } from "@/components/shared/data-table";
@@ -184,7 +185,7 @@ export default function EventsPage() {
           // filed under, so the box now matches any of them.
           searchText={(e) =>
             [
-              e.name,
+              plainEventTitle(e.name),
               e.description,
               e.location,
               e.categoryId ? categoryNames.get(e.categoryId) : "",

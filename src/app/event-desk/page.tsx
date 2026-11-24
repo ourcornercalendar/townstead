@@ -1,4 +1,6 @@
 "use client";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -337,7 +339,9 @@ export default function EventDeskPage() {
               ) : (
                 visible.map((event) => (
                   <TableRow key={event._id}>
-                    <TableCell className="font-medium">{event.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <EventTitle name={event.name} />
+                    </TableCell>
                     <TableCell>{formatDate(event.date)}</TableCell>
                     <TableCell>
                       {event.categoryId && categoryNames.has(event.categoryId) ? (
@@ -371,7 +375,7 @@ export default function EventDeskPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Repeat ${event.name} on another date`}
+                          aria-label={`Repeat ${plainEventTitle(event.name)} on another date`}
                           data-testid="repeat-event"
                           onClick={() => {
                             setEditing(null);
@@ -385,7 +389,7 @@ export default function EventDeskPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={`Edit ${event.name}`}
+                            aria-label={`Edit ${plainEventTitle(event.name)}`}
                             onClick={() => {
                               setDuplicating(null);
                               setEditing(event);
@@ -399,7 +403,7 @@ export default function EventDeskPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={`Delete ${event.name}`}
+                            aria-label={`Delete ${plainEventTitle(event.name)}`}
                             onClick={() => setDeleting(event)}
                           >
                             <Trash2 className="h-4 w-4" />

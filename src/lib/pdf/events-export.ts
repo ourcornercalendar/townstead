@@ -1,5 +1,7 @@
+import { parseEventTitle } from "@/lib/events/title-format";
 import type { PDFFont } from "pdf-lib";
 import {
+  drawRuns,
   createPdfContext,
   drawText,
   drawLine,
@@ -118,7 +120,12 @@ export async function generateEventsExportPdf(
 
     for (const item of group.items) {
       checkPageBreak(ctx, 72);
-      drawText(ctx, item.name, MARGIN, { size: 11, bold: true });
+      // Runs, so the name reads here the way it prints on the calendar:
+      // a part marked regular is regular in the designer's list too.
+      drawRuns(ctx, parseEventTitle(item.name), MARGIN, {
+        size: 11,
+        maxWidth: contentWidth,
+      });
       newLine(ctx, 0.85);
       drawText(ctx, `${item.dateStr} · ${item.times}`, MARGIN, {
         size: 9,

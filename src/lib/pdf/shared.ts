@@ -102,6 +102,47 @@ export function drawText(
   });
 }
 
+/**
+ * Draws a run of text in several weights, one piece after another on one
+ * line.
+ *
+ * pdf-lib draws a string in one font, so a title with part of it marked to
+ * print in regular weight has to be laid out piece by piece, each starting
+ * where the last one ended. Used for event names, where "Event Day -" is
+ * bold and "Thanksgiving" is not.
+ */
+export function drawRuns(
+  ctx: PdfContext,
+  runs: readonly { text: string; bold: boolean }[],
+  x: number,
+  options?: { size?: number; color?: ReturnType<typeof rgb>; maxWidth?: number }
+) {
+  const size = options?.size ?? 10;
+  let cursor = x;
+  const limit = options?.maxWidth ? x + options.maxWidth : Infinity;
+
+  for (const run of runs) {
+    const font = getFont(ctx, run.bold);
+    let text = sanitizePdfText(run.text);
+    if (!text) continue;
+    // Trimmed to what is left of the line rather than overflowing the
+    // margin; the same rule drawText follows for a single string.
+    while (text.length > 1 && cursor + font.widthOfTextAtSize(text, size) > limit) {
+      text = text.slice(0, -1);
+    }
+    ctx.page.drawText(text, {
+      x: cursor,
+      y: ctx.y,
+      size,
+      font,
+      color: options?.color ?? rgb(0, 0, 0),
+    });
+    cursor += font.widthOfTextAtSize(text, size);
+    if (cursor >= limit) break;
+  }
+  return cursor - x;
+}
+
 export function drawWrappedText(
   ctx: PdfContext,
   text: string,

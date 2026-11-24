@@ -9,6 +9,7 @@ import {
   fitToSquare,
   inPrintOrder,
 } from "@/lib/events/print-priority";
+import { parseEventTitle } from "@/lib/events/title-format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -263,7 +264,18 @@ export function SquarePreview({
                       whiteSpace: "pre-line",
                     }}
                   >
-                    {event.name}
+                    {/* Runs, not a string: part of a title can be marked to
+                        print in regular weight. Drawn the same way the PDF
+                        draws it, so the preview keeps its promise. */}
+                    {parseEventTitle(event.name).map((run, index) =>
+                      run.bold ? (
+                        <span key={index}>{run.text}</span>
+                      ) : (
+                        <span key={index} style={{ fontWeight: 400 }}>
+                          {run.text}
+                        </span>
+                      )
+                    )}
                     {event.description ? (
                       <>
                         {"\n"}

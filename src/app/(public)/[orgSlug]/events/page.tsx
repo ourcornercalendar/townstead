@@ -1,6 +1,8 @@
 "use client";
 
 import { use, useState, useMemo } from "react";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
@@ -77,7 +79,7 @@ export default function EventsPage({
       // filed under it without first hunting for the right button.
       result = result.filter(
         (e) =>
-          e.name.toLowerCase().includes(q) ||
+          plainEventTitle(e.name).toLowerCase().includes(q) ||
           e.location?.toLowerCase().includes(q) ||
           e.description?.toLowerCase().includes(q) ||
           (e.categoryId
@@ -284,7 +286,7 @@ export default function EventsPage({
                           )}
                           <div className="min-w-0">
                             <p className="font-headline line-clamp-1 text-xl italic text-on-surface">
-                              {event.name}
+                              <EventTitle name={event.name} />
                             </p>
                             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-on-surface/70">
                               <span className="inline-flex items-center gap-1">

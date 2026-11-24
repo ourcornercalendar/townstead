@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import { useUser, useAuth, SignInButton } from "@clerk/nextjs";
 import { format } from "date-fns";
+import { EventTitle } from "@/components/shared/event-title";
 import {
   User,
   Mail,
@@ -203,7 +204,9 @@ function SubmissionsList({
         >
           <CardContent className="flex items-center justify-between gap-4 py-4">
             <div className="min-w-0">
-              <p className="font-medium text-on-surface">{event.name}</p>
+              <p className="font-medium text-on-surface">
+                <EventTitle name={event.name} />
+              </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm text-on-surface/60">
                 <CalendarDays className="size-3.5 shrink-0" />
                 {format(new Date(event.date), "MMM d, yyyy")}

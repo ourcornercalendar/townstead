@@ -36,6 +36,7 @@ import {
   describeCrowding,
   summariseCrowding,
 } from "@/lib/events/crowding";
+import { hasTitleMarkup, toggleRegular } from "@/lib/events/title-format";
 import { SquarePreview } from "@/components/shared/square-preview";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,7 @@ import {
 } from "@/components/ui/dialog";
 import { ImageUpload } from "@/components/shared/image-upload";
 import { toast } from "sonner";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { CircleHelp } from "lucide-react";
 import {
@@ -299,6 +300,10 @@ export function EventForm({
       api.categories.queries.list,
       orgId ? { orgId, type: "event" as const } : "skip"
     ) ?? [];
+
+  // The title box itself, so the Regular button can read what is
+  // highlighted in it and put the highlight back afterwards.
+  const nameInput = useRef<HTMLInputElement | null>(null);
 
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventSchema),
@@ -607,15 +612,75 @@ export function EventForm({
               <FormField
                 control={form.control}
                 name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Name</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Event name" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                render={({ field }) => {
+                  const marked = hasTitleMarkup(field.value ?? "");
+                  return (
+                    <FormItem>
+                      <div className="flex items-center justify-between gap-2">
+                        <FormLabel>Name</FormLabel>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-testid="title-regular-button"
+                          onClick={() => {
+                            const box = nameInput.current;
+                            if (!box) return;
+                            const next = toggleRegular(
+                              box.value,
+                              box.selectionStart ?? 0,
+                              box.selectionEnd ?? 0
+                            );
+                            if (next.name === box.value) {
+                              toast.error(
+                                "Highlight the words that should not be bold, then click Regular."
+                              );
+                              return;
+                            }
+                            field.onChange(next.name);
+                            // Put the highlight back on the same words, so
+                            // she can see what changed and click again to
+                            // undo it. After the re-render, hence the frame.
+                            requestAnimationFrame(() => {
+                              box.focus();
+                              box.setSelectionRange(
+                                next.selectionStart,
+                                next.selectionEnd
+                              );
+                            });
+                          }}
+                        >
+                          Regular
+                        </Button>
+                      </div>
+                      <FormControl>
+                        <Input
+                          placeholder="Event name"
+                          {...field}
+                          ref={(element) => {
+                            field.ref(element);
+                            nameInput.current = element;
+                          }}
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        The name prints in bold. To keep part of it out of the
+                        bold &mdash; <strong>Event Day -</strong> Thanksgiving
+                        &mdash; highlight those words and click Regular. They
+                        show as ~tildes~ in the box and are not printed.
+                        {marked ? (
+                          <>
+                            {" "}
+                            <span data-testid="title-markup-note">
+                              The square below shows how this one will look.
+                            </span>
+                          </>
+                        ) : null}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  );
+                }}
               />
               <FormField
                 control={form.control}

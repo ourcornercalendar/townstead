@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { EventTitle } from "@/components/shared/event-title";
 import { useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -176,7 +177,9 @@ export default function EventsExportPage() {
                     key={`${group.monthIndex}-${idx}-${item.name}`}
                     className="space-y-1 border-b border-border/60 pb-3 last:border-0 last:pb-0"
                   >
-                    <p className="font-medium leading-snug">{item.name}</p>
+                    <p className="font-medium leading-snug">
+                      <EventTitle name={item.name} />
+                    </p>
                     <p className="text-muted-foreground text-xs">
                       {item.dateStr}
                     </p>

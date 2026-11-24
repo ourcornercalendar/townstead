@@ -1,4 +1,5 @@
 "use client";
+import { plainEventTitle } from "@/lib/events/title-format";
 
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -21,7 +22,8 @@ export function EventCalendar({ events, onEventClick }: EventCalendarProps) {
     Array.from(visibleYears).flatMap((year) =>
       expandEventOccurrences(event, year).map((occurrence) => ({
         id: event._id,
-        title: event.name,
+        // A calendar widget takes a plain string, so the markers come off.
+        title: plainEventTitle(event.name),
         start: new Date(occurrence.date),
       }))
     )

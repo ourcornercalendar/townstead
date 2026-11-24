@@ -18,6 +18,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableColumnHeader } from "@/components/shared/data-table-column-header";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 import {
   formatEventSchedule,
   getEffectiveScheduleType,
@@ -131,7 +133,7 @@ function ActionsCell({
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Delete Event"
-        description={`Are you sure you want to delete "${row.original.name}"? This action cannot be undone.`}
+        description={`Are you sure you want to delete "${plainEventTitle(row.original.name)}"? This action cannot be undone.`}
         onConfirm={handleDelete}
         confirmLabel="Delete"
         variant="destructive"
@@ -141,7 +143,7 @@ function ActionsCell({
         open={rejectOpen}
         onOpenChange={setRejectOpen}
         title="Reject Event"
-        description={`Are you sure you want to reject "${row.original.name}"? This will remove the submission.`}
+        description={`Are you sure you want to reject "${plainEventTitle(row.original.name)}"? This will remove the submission.`}
         onConfirm={handleReject}
         confirmLabel="Reject"
         variant="destructive"
@@ -182,6 +184,13 @@ export function columns({
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title="Name" />
       ),
+      // Sorted on the plain title, so a name whose regular part is marked
+      // does not sort under a tilde.
+      sortingFn: (a, b) =>
+        plainEventTitle(a.original.name).localeCompare(
+          plainEventTitle(b.original.name)
+        ),
+      cell: ({ row }) => <EventTitle name={row.original.name} />,
     },
     {
       // The owner's own filing scheme. "__none__" rather than "" so that

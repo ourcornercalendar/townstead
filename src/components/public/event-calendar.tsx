@@ -17,6 +17,7 @@ import {
 } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { plainEventTitle } from "@/lib/events/title-format";
 import { Button } from "@/components/ui/button";
 import {
   expandEventOccurrences,
@@ -176,7 +177,7 @@ export function EventCalendar({
                     <span
                       key={evt._id}
                       className="size-1.5 rounded-full bg-primary"
-                      title={evt.name}
+                      title={plainEventTitle(evt.name)}
                     />
                   ))}
                   {dayEvents.length > 3 && (

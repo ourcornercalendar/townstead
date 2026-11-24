@@ -6,6 +6,8 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { format } from "date-fns";
 import Image from "next/image";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 import { ArrowRight, Search, MapPin } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCommunityFilter } from "@/hooks/use-community-filter";
@@ -122,7 +124,7 @@ export default function OrgHomePage({
                   {event.imageUrl ? (
                     <Image
                       src={event.imageUrl}
-                      alt={event.name}
+                      alt={plainEventTitle(event.name)}
                       fill
                       className="object-cover transition-transform duration-300 group-hover:scale-105"
                       sizes="(max-width: 768px) 100vw, 33vw"
@@ -130,7 +132,7 @@ export default function OrgHomePage({
                   ) : (
                     <div className="flex h-full items-center justify-center text-on-surface-variant">
                       <span className="font-headline text-2xl italic opacity-30">
-                        {event.name.charAt(0)}
+                        {plainEventTitle(event.name).charAt(0)}
                       </span>
                     </div>
                   )}
@@ -150,7 +152,7 @@ export default function OrgHomePage({
                   </span>
                 )}
                 <h3 className="mb-2 font-headline text-2xl transition-colors group-hover:text-primary">
-                  {event.name}
+                  <EventTitle name={event.name} />
                 </h3>
                 <p className="text-sm text-on-surface/60">
                   {format(new Date(event.date), "EEEE, MMMM d · h:mm a")}

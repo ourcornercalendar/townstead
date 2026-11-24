@@ -1,3 +1,4 @@
+import { plainEventTitle } from "@/lib/events/title-format";
 import type { Metadata } from "next";
 import { fetchQuery } from "convex/nextjs";
 import { api } from "../../../../../../convex/_generated/api";
@@ -20,7 +21,9 @@ export async function generateMetadata({
 
     if (!event) return { title: "Event Not Found" };
 
-    const title = event.name;
+    // Plain: a marker in a browser tab, a search result or a
+    // shared link would be the markup leaking out of the calendar.
+    const title = plainEventTitle(event.name);
     const description = event.description
       ? truncate(event.description, 160)
       : undefined;

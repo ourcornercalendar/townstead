@@ -20,6 +20,7 @@ import {
   type CalendarDayCell,
   type PrintedEvent,
 } from "@/lib/events/print-month";
+import { parseEventTitle } from "@/lib/events/title-format";
 import React from "react";
 
 Font.registerHyphenationCallback((word) => [word]);
@@ -231,6 +232,14 @@ const styles = StyleSheet.create({
     // one above it and the words looked bruised.
     lineHeight: 1.4,
   },
+  eventTitleRegular: {
+    // The part of a title marked to print in regular weight. Same size and
+    // leading as the title around it -- only the weight changes, or the line
+    // would step up and down mid-phrase.
+    fontSize: 8,
+    lineHeight: 1.4,
+    fontWeight: "normal",
+  },
   eventDescription: {
     fontSize: 7.5,
     // Same reason; at 1.15 this was the worse of the two.
@@ -283,6 +292,13 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     lineHeight: 1.1,
   },
+  splitEventTitleRegular: {
+    // The regular-weight part of a title on a shared day. Same size and
+    // leading as splitEventTitle; only the weight differs.
+    fontSize: 7,
+    lineHeight: 1.1,
+    fontWeight: "normal",
+  },
   splitEventDescription: {
     fontSize: 6.5,
     lineHeight: 1.1,
@@ -321,12 +337,15 @@ type PdfStyle = NonNullable<React.ComponentProps<typeof View>["style"]>;
 function EventLines({
   event,
   titleStyle,
+  titleRegularStyle,
   descriptionStyle,
   itemStyle,
   maxLines,
 }: {
   event: PrintedEvent;
   titleStyle: PdfStyle;
+  /** The same style with the weight dropped, for a marked part of a title. */
+  titleRegularStyle: PdfStyle;
   descriptionStyle: PdfStyle;
   itemStyle: PdfStyle;
   /**
@@ -353,7 +372,20 @@ function EventLines({
       <Text
         style={[titleStyle, ink, maxLines ? { maxLines, textOverflow: "ellipsis" } : {}]}
       >
-        {event.name}
+        {/* The title is runs, not a string: a stretch of it can be marked to
+            print in regular weight ("Event Day - ~Thanksgiving~"). Nested
+            Texts for the same reason the description is nested -- one flow,
+            so the wrapping is laid out once. A title with nothing marked is
+            a single bold run and draws exactly as it always did. */}
+        {parseEventTitle(event.name).map((run, index) =>
+          run.bold ? (
+            run.text
+          ) : (
+            <Text key={index} style={[titleRegularStyle, ink]}>
+              {run.text}
+            </Text>
+          )
+        )}
         {event.description ? (
           <Text style={[descriptionStyle, ink]}>{"\n" + event.description}</Text>
         ) : null}
@@ -400,6 +432,7 @@ function DayCell({
                     event={event}
                     itemStyle={styles.eventItem}
                     titleStyle={styles.eventTitle}
+                    titleRegularStyle={styles.eventTitleRegular}
                     descriptionStyle={styles.eventDescription}
                     maxLines={linesEach}
                   />
@@ -446,6 +479,7 @@ function SplitDayCell({
                   event={event}
                   itemStyle={styles.splitEventItem}
                   titleStyle={styles.splitEventTitle}
+                  titleRegularStyle={styles.splitEventTitleRegular}
                   descriptionStyle={styles.splitEventDescription}
                 />
               ))}

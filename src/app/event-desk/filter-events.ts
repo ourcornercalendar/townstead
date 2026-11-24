@@ -1,3 +1,4 @@
+import { plainEventTitle } from "@/lib/events/title-format";
 /**
  * Searching and filtering the events desk.
  *
@@ -69,7 +70,7 @@ export function filterEvents<T extends SearchableEvent>(
     // likely to be remembered by its category as by its name, and this
     // matches the owner's own events screen, which searches all four.
     return [
-      event.name,
+      plainEventTitle(event.name),
       event.description,
       event.location,
       event.categoryId ? options.categoryNames.get(event.categoryId) : "",

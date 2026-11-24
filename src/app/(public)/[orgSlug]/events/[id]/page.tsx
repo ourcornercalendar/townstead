@@ -3,6 +3,8 @@
 import { use } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { EventTitle } from "@/components/shared/event-title";
+import { plainEventTitle } from "@/lib/events/title-format";
 import { useQuery } from "convex/react";
 import { api } from "../../../../../../convex/_generated/api";
 import { format } from "date-fns";
@@ -60,7 +62,7 @@ export default function EventDetailPage({
       <JsonLd
         data={{
           "@type": "Event",
-          name: event.name,
+          name: plainEventTitle(event.name),
           startDate: eventDate.toISOString(),
           ...(endDate && { endDate: endDate.toISOString() }),
           ...(event.location && {
@@ -83,7 +85,7 @@ export default function EventDetailPage({
         <div className="relative mb-8 aspect-40/21 w-full overflow-hidden rounded-lg">
           <Image
             src={event.imageUrl}
-            alt={event.name}
+            alt={plainEventTitle(event.name)}
             fill
             className="object-cover"
             sizes="(max-width: 768px) 100vw, 768px"
@@ -102,7 +104,7 @@ export default function EventDetailPage({
 
       {/* Title */}
       <h1 className="font-headline text-3xl italic tracking-tight text-on-surface sm:text-4xl">
-        {event.name}
+        <EventTitle name={event.name} />
       </h1>
 
       {/* Meta row */}
