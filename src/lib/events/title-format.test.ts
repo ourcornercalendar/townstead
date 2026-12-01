@@ -62,6 +62,127 @@ describe("splitting a title into bold and regular", () => {
   });
 });
 
+describe("the address after a dash prints regular on its own", () => {
+  // The house style of the printed calendar: the name is bold, the address
+  // that follows it is not. Almost every entry in the calendar already
+  // follows this convention, so it is applied without anybody marking it.
+
+  it("splits a name from the address after it", () => {
+    expect(
+      parseEventTitle("Elk Grove Chamber Business Mixer - elkgroveca.com")
+    ).toEqual([
+      { text: "Elk Grove Chamber Business Mixer\u00a0- ", bold: true },
+      { text: "elkgroveca.com", bold: false },
+    ]);
+  });
+
+  it("keeps the dash on the end of the bold part", () => {
+    // That is how the printed page sets it: the line ends "Mixer -" and the
+    // address begins the next one.
+    const [bold] = parseEventTitle("Nature Explorers - saczoo.org");
+    expect(bold.text.trimEnd().endsWith("-")).toBe(true);
+    expect(bold.bold).toBe(true);
+  });
+
+  it("splits at the first dash, not the last", () => {
+    expect(
+      parseEventTitle("EGUSD Trad Spring Break - 3/16 - 3/20")
+    ).toEqual([
+      { text: "EGUSD Trad Spring Break\u00a0- ", bold: true },
+      { text: "3/16 - 3/20", bold: false },
+    ]);
+  });
+
+  it("an en dash and an em dash count too", () => {
+    for (const dash of ["\u2013", "\u2014"]) {
+      const runs = parseEventTitle(`Zoo After Hours ${dash} saczoo.org`);
+      expect(runs, dash).toHaveLength(2);
+      expect(runs[1].text, dash).toBe("saczoo.org");
+    }
+  });
+
+  it("a hyphen inside a word is not a dash", () => {
+    // This is what the spaces are for.
+    expect(parseEventTitle("Trunk-or-Treat")).toEqual([
+      { text: "Trunk-or-Treat", bold: true },
+    ]);
+    expect(parseEventTitle("EGUSD Min Day Trad & Mod T")).toEqual([
+      { text: "EGUSD Min Day Trad & Mod T", bold: true },
+    ]);
+  });
+
+  it("a dash with nothing after it changes nothing", () => {
+    expect(parseEventTitle("Council Meeting -")).toEqual([
+      { text: "Council Meeting -", bold: true },
+    ]);
+    expect(parseEventTitle("Council Meeting - ")).toEqual([
+      { text: "Council Meeting - ", bold: true },
+    ]);
+  });
+
+  it("a dash with nothing before it changes nothing", () => {
+    expect(parseEventTitle(" - saczoo.org")).toEqual([
+      { text: " - saczoo.org", bold: true },
+    ]);
+  });
+
+  it("marking a title by hand turns the automatic rule off", () => {
+    // She marked something other than the address, and that is what she
+    // gets -- the rule does not then split the name as well.
+    expect(
+      parseEventTitle("Event Day - ~Thanksgiving~ - saczoo.org")
+    ).toEqual([
+      { text: "Event Day - ", bold: true },
+      { text: "Thanksgiving", bold: false },
+      { text: " - saczoo.org", bold: true },
+    ]);
+  });
+
+  it("the words are untouched either way", () => {
+    for (const title of [
+      "Elk Grove Chamber Business Mixer - elkgroveca.com",
+      "Trunk-or-Treat",
+      "EGUSD Trad Spring Break - 3/16 - 3/20",
+      "Doors ~~6pm - saczoo.org",
+    ]) {
+      const joined = parseEventTitle(title)
+        .map((run) => run.text)
+        .join("")
+        // The drawn runs hold a non-breaking space before the dash, so the
+        // printed line breaks after it rather than before.
+        .replace(/\u00a0/g, " ");
+      expect(joined, title).toBe(plainEventTitle(title));
+    }
+  });
+
+  it("no non-breaking space reaches the plain title", () => {
+    // It is there to control where a printed line wraps. In a search box,
+    // a sort key or a spreadsheet cell it would stop "Mixer - elk" matching
+    // a name that looks exactly like that.
+    for (const title of [
+      "Elk Grove Chamber Business Mixer - elkgroveca.com",
+      "EGUSD Trad Spring Break - 3/16 - 3/20",
+    ]) {
+      expect(plainEventTitle(title), title).not.toContain("\u00a0");
+      expect(plainEventTitle(title), title).toBe(title);
+    }
+  });
+
+  it("the dash cannot be split from the name it follows", () => {
+    const [bold] = parseEventTitle("Nature Explorers - saczoo.org");
+    // Non-breaking space, then the dash: a line break can only fall after
+    // the dash, which is how the printed calendar sets it.
+    expect(bold.text).toBe("Nature Explorers\u00a0- ");
+  });
+
+  it("the form only says a name is marked when somebody marked it", () => {
+    // Otherwise the note would appear on nearly every event in the
+    // calendar, which tells Joyce nothing.
+    expect(hasTitleMarkup("Nature Explorers - saczoo.org")).toBe(false);
+    expect(hasTitleMarkup("Event Day - ~Thanksgiving~")).toBe(true);
+  });
+});
+
 describe("titles that already exist are left alone", () => {
   it("a single stray tilde is punctuation, not markup", () => {
     // The whole safety of this change rests here: nothing in the calendar

@@ -664,15 +664,20 @@ export function EventForm({
                         />
                       </FormControl>
                       <FormDescription>
-                        The name prints in bold. To keep part of it out of the
-                        bold &mdash; <strong>Event Day -</strong> Thanksgiving
-                        &mdash; highlight those words and click Regular. They
-                        show as ~tildes~ in the box and are not printed.
+                        The name prints in bold, and anything after a
+                        &ldquo;&nbsp;-&nbsp;&rdquo; prints regular on its own
+                        &mdash; <strong>Elk Grove Chamber Business Mixer
+                        -</strong> elkgroveca.com. To take some other part of
+                        a name out of the bold, highlight it and click
+                        Regular; it shows as ~tildes~ in the box and the
+                        tildes are not printed.
                         {marked ? (
                           <>
                             {" "}
                             <span data-testid="title-markup-note">
-                              The square below shows how this one will look.
+                              You have marked part of this name by hand, so
+                              the dash rule is left alone for it. The square
+                              below shows how it will look.
                             </span>
                           </>
                         ) : null}

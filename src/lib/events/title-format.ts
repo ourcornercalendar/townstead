@@ -2,26 +2,36 @@
  * Part of an event's title printed in regular weight instead of bold.
  *
  * WHY. The name prints bold on the calendar square so the eye finds it first
- * in an inch of paper. Joyce asked for part of a title to drop out of that:
- * "Event Day - Thanksgiving", with only "Event Day" bold. Splitting it into
- * two fields would have made every title two boxes, and treating a dash as a
- * marker would have silently restyled years of existing titles the next time
- * the calendar printed. So the marking is explicit and lives in the title
- * itself.
+ * in an inch of paper. But the house style of Joyce's printed calendar sets
+ * the address that follows a name in regular weight:
  *
- * THE FORMAT. A stretch wrapped in tildes prints regular:
+ *     Elk Grove Chamber Business Mixer -        (bold)
+ *     elkgroveca.com                            (regular)
  *
- *     Event Day - ~Thanksgiving~
+ * TWO WAYS A PART OF A TITLE TURNS REGULAR.
  *
- * Joyce never types those. She highlights the words and clicks "Regular" on
- * the event form, and the square preview beside the box shows the result
- * straight away.
+ * 1. AUTOMATICALLY, after " - ". Everything following the first space-dash-
+ *    space in a name prints regular, which is the convention almost every
+ *    entry in this calendar already follows. The dash itself stays bold, on
+ *    the end of the name, exactly as it does on the printed page.
  *
- * WHAT HAPPENS TO TITLES THAT ALREADY EXIST. Nothing. A tilde only opens a
- * run when there is another one after it, so a title holding a single stray
- * tilde reads exactly as it always did. A doubled `~~` is a literal tilde and
- * opens nothing, which is the way out for the one title in a thousand that
- * really does contain a pair of them.
+ *    The spaces matter: "Trunk-or-Treat" and "EGUSD Min Day Trad & Mod T"
+ *    have no space-dash-space in them and stay bold throughout.
+ *
+ * 2. BY HAND, wrapped in tildes, for anything that does not follow that
+ *    convention:
+ *
+ *        Event Day - ~Thanksgiving~
+ *
+ *    Joyce never types those. She highlights the words and clicks "Regular"
+ *    on the event form, and the square preview shows the result straight
+ *    away. Marking a title by hand turns the automatic rule off for it, so
+ *    what she marked is what she gets.
+ *
+ * A tilde only opens a run when there is another one after it, so a title
+ * holding a single stray tilde reads as punctuation. A doubled `~~` is a
+ * literal tilde and opens nothing, which is the way out for the one title in
+ * a thousand that really does contain a pair of them.
  *
  * EVERYWHERE ELSE. Anything that is not drawing the title -- searching,
  * sorting, a CSV, a file name, the alt text on an image, a confirmation
@@ -96,9 +106,58 @@ const parseRuns = (name: string): RawRun[] => {
  * Always at least one run for a non-empty title, and the runs always join
  * back up to the plain text in order, so a renderer can map straight over
  * them without worrying about gaps.
+ *
+ * This is the RENDERING view, and the only one that applies the automatic
+ * " - " rule. The editing helpers below work on the explicit markers alone,
+ * because they have to put characters back in the right place in the box
+ * Joyce is typing into -- a run the renderer invented has no markers to move.
  */
-export const parseEventTitle = (name: string): TitleRun[] =>
-  parseRuns(name).map(({ text, bold }) => ({ text, bold }));
+export const parseEventTitle = (name: string): TitleRun[] => {
+  const explicit = parseRuns(name).map(({ text, bold }) => ({ text, bold }));
+  if (explicit.some((run) => !run.bold)) return explicit;
+  // Nothing marked by hand, so fall back to the convention. The runs are
+  // joined first, which resolves any `~~` escapes.
+  return splitOnDash(explicit.map((run) => run.text).join(""));
+};
+
+/** Space, dash, space. An en or em dash counts; a hyphen inside a word does
+ *  not, which is what keeps "Trunk-or-Treat" bold. */
+const DASH = /\s[-\u2013\u2014]\s/;
+
+/**
+ * "Name - address" split into a bold name and a regular address.
+ *
+ * The dash stays with the BOLD part, which is how the printed calendar sets
+ * it: the line ends "Business Mixer -" and the address begins the next one.
+ */
+const splitOnDash = (text: string): TitleRun[] => {
+  if (!text) return [];
+  const match = DASH.exec(text);
+  if (!match || match.index === 0) return [{ text, bold: true }];
+
+  const dashEnd = match.index + match[0].length;
+  const name = text.slice(0, match.index);
+  const dash = match[0].trim();
+  const tail = text.slice(dashEnd);
+  if (!tail.trim()) return [{ text, bold: true }];
+
+  // A NON-BREAKING space before the dash, so the line breaks after it and
+  // not before. The printed calendar reads
+  //
+  //     Elk Grove Chamber Business Mixer -
+  //     elkgroveca.com
+  //
+  // and without this the dash goes down to the second line with the
+  // address, which looks like a stray mark at the start of a line.
+  //
+  // It is presentational only: `plainEventTitle` is built from the stored
+  // text, not from these runs, so no non-breaking space reaches a search
+  // box, a sort key or a spreadsheet.
+  return [
+    { text: `${name}\u00a0${dash} `, bold: true },
+    { text: tail, bold: false },
+  ];
+};
 
 /** The index of the next real (unescaped) marker, or -1. */
 const findClosingMarker = (name: string, from: number) => {
@@ -120,13 +179,20 @@ const findClosingMarker = (name: string, from: number) => {
  * file name, a page title or a confirmation dialog.
  */
 export const plainEventTitle = (name: string): string =>
-  parseEventTitle(name)
+  parseRuns(name)
     .map((run) => run.text)
     .join("");
 
-/** Whether any part of this title is marked to print regular. */
+/**
+ * Whether somebody marked part of this title by hand.
+ *
+ * Deliberately NOT true for a title that merely follows the " - "
+ * convention: the form uses this to say "you have set part of this name to
+ * print regular", and saying that about every name in the calendar would be
+ * noise.
+ */
 export const hasTitleMarkup = (name: string): boolean =>
-  parseEventTitle(name).some((run) => !run.bold);
+  parseRuns(name).some((run) => !run.bold);
 
 export interface TitleSelection {
   name: string;

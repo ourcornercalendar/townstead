@@ -64,6 +64,8 @@ type Span = {
   y: number;
   bottom: number;
   size: number;
+  bold: boolean;
+  red: boolean;
 };
 
 type PageShapes = { spans: Span[]; rules: number[] };
@@ -94,6 +96,8 @@ for block in page.get_text("dict")["blocks"]:
                 "y": round(s["bbox"][1], 2),
                 "bottom": round(s["bbox"][3], 2),
                 "size": round(s["size"], 2),
+                "bold": "Bold" in s["font"],
+                "red": s["color"] != 0 and (s["color"] >> 16 & 255) > 120 and (s["color"] & 255) < 120,
             })
 # The full-width horizontal rules are the week-row boundaries.
 rules = sorted({
@@ -329,9 +333,9 @@ describe("how much of a name fits on a line", () => {
     expect(description.size).toBeLessThan(title.size);
   });
 
-  it("fits the kind of name that was being cut off onto two lines", async () => {
-    // The name from Joyce's calendar that prompted this: at the old size it
-    // took three lines of the square and was still truncated.
+  it("fits the kind of name that was being cut off, address and all", async () => {
+    // The name from Joyce's calendar that prompted the smaller type. At the
+    // old size it took three lines of the square and was still truncated.
     const pdf = await render([
       event({
         name: "Elk Grove Chamber Coffee & Commerce - elkgroveca.com",
@@ -339,15 +343,76 @@ describe("how much of a name fits on a line", () => {
       }),
     ]);
     const shapes = await pageShapes(pdf, SIX_ROW.month);
-    const lines = shapes.spans.filter((s) => s.size === EVENT_TITLE_PT);
+    const drawn = shapes.spans
+      .filter((s) => s.size === EVENT_TITLE_PT)
+      .map((s) => s.text)
+      .join("");
 
-    expect(lines).toHaveLength(2);
-    // The whole name reaches the paper, the address included, with no
-    // ellipsis where the end of it should be.
-    const drawn = lines.map((s) => s.text).join("");
+    expect(drawn).toContain("Elk Grove Chamber Coffee");
+    // The whole address reaches the paper, with no ellipsis where the end
+    // of it should be.
     expect(drawn).toContain("elkgroveca.com");
     expect(drawn).not.toContain("\u2026");
     expect(drawn).not.toContain("...");
+
+    // Two lines, counted by baseline rather than by span: the name and the
+    // address are separate spans now, because they are set in different
+    // weights.
+    const lines = new Set(
+      shapes.spans
+        .filter((s) => s.size === EVENT_TITLE_PT)
+        .map((s) => Math.round(s.y))
+    );
+    expect(lines.size).toBe(2);
+  });
+
+  it("sets the address after the dash in regular weight", async () => {
+    // The house style of the printed calendar: the name is bold and the
+    // address that follows it is not.
+    const pdf = await render([
+      event({
+        name: "Elk Grove Chamber Business Mixer - elkgroveca.com",
+        date: day(2027, 0, 25),
+      }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const name = shapes.spans.find((s) => s.text.includes("Business Mixer"))!;
+    const address = shapes.spans.find((s) => s.text.includes("elkgroveca"))!;
+
+    expect(name.bold).toBe(true);
+    expect(address.bold).toBe(false);
+    // Same size, so the line does not step mid-entry.
+    expect(address.size).toBe(name.size);
+  });
+
+  it("leaves a school date red, dash and address included", async () => {
+    // The red is what marks a school listing out on the printed page, and
+    // it has to carry across the weight change -- a half-red entry would
+    // look like a mistake.
+    const pdf = await render([
+      event({
+        name: "EGUSD Min Day Track A - egusd.net",
+        date: day(2027, 0, 25),
+        isScusd: true,
+      }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const name = shapes.spans.find((s) => s.text.includes("EGUSD"))!;
+    const address = shapes.spans.find((s) => s.text.includes("egusd.net"))!;
+
+    expect(name.red, "the name should be red").toBe(true);
+    expect(address.red, "the address should be red too").toBe(true);
+    expect(address.bold).toBe(false);
+  });
+
+  it("leaves an ordinary event black", async () => {
+    const pdf = await render([
+      event({ name: "Zoo After Hours - saczoo.org", date: day(2027, 0, 25) }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    for (const span of shapes.spans.filter((s) => /Zoo|saczoo/.test(s.text))) {
+      expect(span.red, span.text).toBe(false);
+    }
   });
 
   it("leaves room for the whole day number, measured from the square's top", async () => {

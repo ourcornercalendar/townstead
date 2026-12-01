@@ -340,6 +340,9 @@ function EventLines({
           run.bold ? (
             run.text
           ) : (
+            // `ink` again, though a nested Text inherits its parent's
+            // colour: it costs nothing and it means a school date stays red
+            // even if these runs are ever un-nested.
             <Text key={index} style={[titleRegularStyle, ink]}>
               {run.text}
             </Text>
