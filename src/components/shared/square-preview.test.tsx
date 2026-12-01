@@ -221,17 +221,32 @@ describe("when a day will not all fit", () => {
   });
 
   it("warns once the descriptions start being left off", () => {
+    // Enough events that the square has exactly one line each, which is
+    // the point at which descriptions stop printing. Counted from the
+    // budget, so it stays the right number when the type is tuned.
     show(
-      draft({ priority: 5, description: "Mine has a description too" }),
-      [1, 2, 3, 4].map((n) =>
+      draft({
+        priority: SQUARE_LINE_BUDGET,
+        description: "Mine has a description too",
+      }),
+      Array.from({ length: SQUARE_LINE_BUDGET - 1 }, (_, index) =>
         saved({
-          name: `Event ${n}`,
+          name: `Event ${index + 1}`,
           description: "And so does this one",
-          printPriority: n,
+          printPriority: index + 1,
         } as never)
       )
     );
     expect(screen.getByTestId("square-preview-trimmed")).toBeDefined();
+  });
+
+  it("says nothing while there is still room for a description", () => {
+    // One short of that, so the test above cannot pass by warning always.
+    show(
+      draft({ priority: 2, description: "Mine has a description too" }),
+      [saved({ name: "Event 1", description: "And so does this one" } as never)]
+    );
+    expect(screen.queryByTestId("square-preview-trimmed")).toBeNull();
   });
 
   it("warns, with a count, when events will not print at all", () => {

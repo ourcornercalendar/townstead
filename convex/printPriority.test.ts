@@ -190,13 +190,17 @@ describe("what fits in a printed square", () => {
   });
 
   it("shares the square out evenly", () => {
-    expect(linesPerEvent(2)).toBe(4);
-    expect(linesPerEvent(4)).toBe(2);
+    // Half the budget each for two, a quarter each for four. Written as the
+    // division rather than as digits, because the budget follows from the
+    // type size and moves when that is tuned.
+    expect(linesPerEvent(2)).toBe(Math.floor(SQUARE_LINE_BUDGET / 2));
+    expect(linesPerEvent(4)).toBe(Math.floor(SQUARE_LINE_BUDGET / 4));
   });
 
   it("falls back to names only once a day is busy", () => {
-    expect(linesPerEvent(5)).toBe(1);
-    expect(linesPerEvent(8)).toBe(1);
+    // Past the point where there is a whole line each, everybody gets one.
+    expect(linesPerEvent(SQUARE_LINE_BUDGET)).toBe(1);
+    expect(linesPerEvent(SQUARE_LINE_BUDGET + 4)).toBe(1);
   });
 
   it("never allows less than one line", () => {
@@ -228,8 +232,14 @@ describe("what fits in a printed square", () => {
   });
 
   it("keeps the first events in print order, not an arbitrary few", () => {
-    const events = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
-    expect(fitToSquare(events).shown[0]).toBe("a");
+    // Deliberately more than the square holds, counted from the budget so
+    // this cannot quietly become "they all fit" when the type is tuned.
+    const events = Array.from(
+      { length: SQUARE_LINE_BUDGET + 3 },
+      (_, index) => `event ${index}`
+    );
+    expect(fitToSquare(events).hidden).toBeGreaterThan(0);
+    expect(fitToSquare(events).shown[0]).toBe(events[0]);
     expect(fitToSquare(events).shown).toEqual(
       events.slice(0, SQUARE_LINE_BUDGET - 1)
     );

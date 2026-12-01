@@ -183,13 +183,19 @@ export const DAY_NUMBER_CLEARANCE = Math.ceil(
  * size, so the two must not be allowed to drift apart. The PDF styles and
  * the on-screen previews all read them from here.
  *
- * Joyce asked for them a little smaller so longer names fit. An event called
- * "Elk Grove Chamber Coffee & Commerce - elkgroveca.com" was taking three
- * lines of an eight-line square and still being cut off; the printed
- * calendar she works from sets its listings at about this size.
+ * Joyce asked for them smaller so longer names fit. An event called "Elk
+ * Grove Chamber Coffee & Commerce - elkgroveca.com" was taking three lines
+ * of an eight-line square at the original 8pt and still being cut off. It
+ * went to 7pt, then to 6pt, which is about what the printed calendar she
+ * works from sets its listings at.
+ *
+ * THIS IS ABOUT THE FLOOR. 6pt Helvetica is small but holds up in print;
+ * much below it the calendar stops being readable on a wall at arm's
+ * length, which is what it is for. If it is ever asked to go smaller again,
+ * print a page and look at it on paper before agreeing.
  */
-export const EVENT_TITLE_PT = 7;
-export const EVENT_DESCRIPTION_PT = 6.5;
+export const EVENT_TITLE_PT = 6;
+export const EVENT_DESCRIPTION_PT = 5.5;
 
 /**
  * 1.4, not 1.2. Helvetica's glyph box measures about 1.38 of the font size,

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { generateCalendarPdf } from "./calendar-grid";
 import {
+  DAY_NUMBER_CLEARANCE,
   EVENT_DESCRIPTION_PT,
   EVENT_TITLE_PT,
   lineBudgetForRows,
@@ -349,11 +350,30 @@ describe("how much of a name fits on a line", () => {
     expect(drawn).not.toContain("...");
   });
 
-  it("keeps a long first line clear of the day number", async () => {
-    // A shorter line of type reaches further across the square, so the
-    // first line of a name can now get as far as the corner the day number
-    // sits in. The clearance is worked out from the number's own size for
-    // exactly this reason.
+  it("leaves room for the whole day number, measured from the square's top", async () => {
+    // The clearance below the day number is derived from the number's own
+    // size, and this is why. It was once a flat 13pt against a 15pt number,
+    // which only showed up when the type got small enough for a first line
+    // to reach that corner.
+    //
+    // Measured rather than inferred from a wrap: the number's box is
+    // compared against the top of its own square, so the test says what it
+    // means whatever the type size does to where lines break.
+    const pdf = await render([]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const number = dayNumbers(shapes).get(25)!;
+
+    // The rule immediately above this number is the top of its square.
+    const squareTop = Math.max(
+      ...shapes.rules.filter((rule) => rule < number.y)
+    );
+    const numberReaches = number.bottom - squareTop;
+
+    expect(numberReaches).toBeGreaterThan(0);
+    expect(DAY_NUMBER_CLEARANCE).toBeGreaterThanOrEqual(numberReaches);
+  });
+
+  it("starts the first line of text below the day number", async () => {
     const pdf = await render([
       event({
         name: "Elk Grove Chamber Coffee & Commerce - elkgroveca.com",
@@ -364,10 +384,6 @@ describe("how much of a name fits on a line", () => {
     const number = dayNumbers(shapes).get(25)!;
     const first = shapes.spans.find((s) => s.text.includes("Elk Grove"))!;
 
-    // It really does reach under the number's column -- otherwise this
-    // test proves nothing about the clearance.
-    expect(first.right).toBeGreaterThan(number.x);
-    // And it still sits below it.
     expect(first.y).toBeGreaterThanOrEqual(number.bottom);
   });
 });
