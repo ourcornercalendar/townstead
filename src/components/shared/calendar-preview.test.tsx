@@ -18,9 +18,11 @@ import type { Doc } from "../../../convex/_generated/dataModel";
 const JAN = { year: 2027, month: 0 };
 
 let seq = 0;
-function event(e: Partial<Doc<"events">> & { name: string; day: number }): Doc<"events"> {
+function event(
+  e: Partial<Doc<"events">> & { name: string; day: number; month?: number }
+): Doc<"events"> {
   seq += 1;
-  const { day, ...rest } = e;
+  const { day, month = 0, ...rest } = e;
   return {
     _id: `event_${seq}` as Doc<"events">["_id"],
     _creationTime: 0,
@@ -28,7 +30,7 @@ function event(e: Partial<Doc<"events">> & { name: string; day: number }): Doc<"
     scheduleType: "SINGLE_DAY",
     isDeleted: false,
     isApproved: true,
-    date: new Date(2027, 0, day).getTime(),
+    date: new Date(2027, month, day).getTime(),
     ...rest,
   } as Doc<"events">;
 }
@@ -129,17 +131,31 @@ describe("what the preview shows", () => {
     expect(el.querySelector(".text-red-700")).not.toBeNull();
   });
 
-  it("says when a month will be squeezed on paper", () => {
-    // January 2027 needs six week-rows, so the printed page shares a row and
-    // shows at most three events a day. Saying so beats a preview that looks
-    // roomier than the paper will be.
+  it("says when a month prints in six rows instead of five", () => {
+    // January 2027 runs to six week-rows, so on paper its squares are
+    // shorter and hold six events rather than eight. Saying so beats a
+    // preview that looks roomier than the paper will be.
     show([]);
-    expect(screen.getByTestId("preview-split-note")).toBeDefined();
+    const note = screen.getByTestId("preview-six-rows-note");
+    expect(note.textContent).toContain("six rows");
+    expect(note.textContent).toContain("six events");
   });
 
-  it("does not warn about a month that fits", () => {
+  it("does not warn about a month that fits in five", () => {
     show([], { initialYear: 2027, initialMonth: 1 });
-    expect(screen.queryByTestId("preview-split-note")).toBeNull();
+    expect(screen.queryByTestId("preview-six-rows-note")).toBeNull();
+  });
+
+  it("fits a six-row month's squares to what they really hold", () => {
+    // January 2027 runs to six rows: six lines a square, one of them given
+    // to the marker. The same twelve events draw seven in February.
+    show(
+      Array.from({ length: 12 }, (_, i) =>
+        event({ name: `Event ${i + 1}`, day: 9, printPriority: i + 1 } as never)
+      )
+    );
+    expect(namesIn(9)).toHaveLength(5);
+    expect(squareFor(9).textContent).toContain("+7 more");
   });
 });
 
@@ -228,10 +244,19 @@ describe("a day that will not all print", () => {
   // The printed square is a fixed size. A month view that listed events
   // which never reach the paper would mislead whoever is arranging it.
   it("shows only what fits, and says how many did not", () => {
+    // February 2027, which fits in five rows: eight lines a square, seven
+    // events drawn and the eighth line given to the marker. January 2027
+    // runs to six rows and would really be testing the smaller budget.
     show(
       Array.from({ length: 12 }, (_, i) =>
-        event({ name: `Event ${i + 1}`, day: 9, printPriority: i + 1 } as never)
-      )
+        event({
+          name: `Event ${i + 1}`,
+          day: 9,
+          month: 1,
+          printPriority: i + 1,
+        } as never)
+      ),
+      { initialMonth: 1 }
     );
     expect(namesIn(9)).toHaveLength(7);
     expect(squareFor(9).textContent).toContain("+5 more");

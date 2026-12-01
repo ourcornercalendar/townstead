@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { format } from "date-fns";
 import { parseTypedDate } from "./parse-date";
 
@@ -65,6 +65,33 @@ describe("the forms people actually type", () => {
 
   it("extra spaces", () => {
     expect(parseTypedDate("  Nov   3   2026  ")).toBe(on(2026, 11, 3));
+  });
+
+  it("tomorrow still works on the last day of a month", () => {
+    // The clock is faked, because this only ever failed on two days a month
+    // and would otherwise pass on the other twenty-nine. "Yesterday" asked
+    // for day 0 and "tomorrow" for day 32, and the box did nothing at all.
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 0, 31, 9, 0));
+      expect(parseTypedDate("tomorrow")).toBe(on(2026, 2, 1));
+      vi.setSystemTime(new Date(2026, 11, 31, 9, 0));
+      expect(parseTypedDate("tomorrow")).toBe(on(2027, 1, 1));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("yesterday still works on the first day of a month", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 1, 9, 0));
+      expect(parseTypedDate("yesterday")).toBe(on(2026, 11, 30));
+      vi.setSystemTime(new Date(2026, 0, 1, 9, 0));
+      expect(parseTypedDate("yesterday")).toBe(on(2025, 12, 31));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("today, tomorrow, yesterday", () => {

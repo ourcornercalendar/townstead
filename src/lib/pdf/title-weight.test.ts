@@ -153,10 +153,11 @@ describe("a title that is part bold, part regular", () => {
     expect(description?.size).toBe(7.5);
   });
 
-  it("works in a squeezed square, where the last weeks share a cell", async () => {
-    // January 2027 runs to six weeks, so the 31st is drawn through the
-    // smaller split-cell styles -- a second rendering path that is exactly
-    // the sort of thing that gets forgotten.
+  it("works on a month that needs six week-rows", async () => {
+    // January 2027 runs to six rows, so its squares are shorter than a
+    // five-row month's. That used to be a separate, half-height rendering
+    // path with styles of its own; it is an ordinary square now, and this
+    // is here so a title on one of those months is never left behind again.
     const pdf = await render([
       event({ name: "Event Day - ~Thanksgiving~", date: day(2027, 0, 31) }),
     ]);
@@ -166,12 +167,10 @@ describe("a title that is part bold, part regular", () => {
       { text: "Event Day -", bold: true },
       { text: "Thanksgiving", bold: false },
     ]);
-    // Drawn at the split cell's own size, not the full square's 8pt: if
-    // this is 8 the test has silently moved back to the ordinary path and
-    // proves nothing about the squeezed one.
+    // The ordinary title size, which is what a six-row month uses now.
     expect(
       spans.find((span) => span.text.includes("Thanksgiving"))?.size
-    ).toBe(7);
+    ).toBe(8);
   });
 
   it("leaves the other titles on a busy day alone", async () => {

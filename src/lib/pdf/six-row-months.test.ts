@@ -1,0 +1,299 @@
+import { describe, it, expect, vi } from "vitest";
+import { generateCalendarPdf } from "./calendar-grid";
+import type { Doc } from "../../../convex/_generated/dataModel";
+
+/**
+ * Months that run to six week-rows.
+ *
+ * WHAT WENT WRONG. The printed page was always drawn in exactly five rows.
+ * A month whose days spill into a sixth week had its last two weeks squeezed
+ * into the final row as two half-height halves. Joyce reported it as the
+ * fifth week "breaking apart", with its events "floating" and splitting
+ * between the fourth and fifth weeks -- which is what a 56pt square looks
+ * like sitting under a 113pt one, with its day number and its first event
+ * drawn on the same line.
+ *
+ * Those months are now drawn in six equal rows. The squares are shorter, so
+ * each holds six lines instead of eight; the five-row months are untouched.
+ *
+ * Everything here is measured off a real rendered PDF, because the fault was
+ * geometry and nothing else would have caught it.
+ */
+
+vi.setConfig({ testTimeout: 120_000 });
+
+/** 2027: January, May and October need six rows; the rest need five. */
+const SIX_ROW = { year: 2027, month: 0, label: "January 2027" };
+const FIVE_ROW = { year: 2027, month: 1, label: "February 2027" };
+
+const day = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+
+let seq = 0;
+const event = (
+  fields: Partial<Doc<"events">> & { name: string; date: number }
+): Doc<"events"> => {
+  seq += 1;
+  return {
+    _id: `event_${seq}` as Doc<"events">["_id"],
+    _creationTime: 0,
+    orgId: "org_1",
+    scheduleType: "SINGLE_DAY",
+    isDeleted: false,
+    ...fields,
+  } as Doc<"events">;
+};
+
+const render = (events: Doc<"events">[], year = 2027) =>
+  generateCalendarPdf({
+    year,
+    events,
+    editionLabel: "Community Calendar",
+    calendarEditionId: null,
+  });
+
+type Span = {
+  text: string;
+  x: number;
+  right: number;
+  y: number;
+  bottom: number;
+  size: number;
+};
+
+type PageShapes = { spans: Span[]; rules: number[] };
+
+/** The text and the horizontal rules of one page of the PDF. */
+async function pageShapes(buffer: Buffer, pageIndex: number): Promise<PageShapes> {
+  const { execFileSync } = await import("node:child_process");
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+
+  const dir = mkdtempSync(join(tmpdir(), "rows-"));
+  const file = join(dir, "cal.pdf");
+  writeFileSync(file, buffer);
+
+  const script = `
+import json, pymupdf
+doc = pymupdf.open(${JSON.stringify(file)})
+page = doc[${pageIndex}]
+spans = []
+for block in page.get_text("dict")["blocks"]:
+    for line in block.get("lines", []):
+        for s in line["spans"]:
+            spans.append({
+                "text": s["text"],
+                "x": round(s["bbox"][0], 2),
+                "right": round(s["bbox"][2], 2),
+                "y": round(s["bbox"][1], 2),
+                "bottom": round(s["bbox"][3], 2),
+                "size": round(s["size"], 2),
+            })
+# The full-width horizontal rules are the week-row boundaries.
+rules = sorted({
+    round(d["rect"][1], 1)
+    for d in page.get_drawings()
+    if d["rect"][3] - d["rect"][1] < 2 and d["rect"][2] - d["rect"][0] > 400
+})
+print(json.dumps({"spans": spans, "rules": rules}))
+`;
+  return JSON.parse(execFileSync("python3", ["-c", script], { encoding: "utf8" }));
+}
+
+/** Where each day number sits, by the day it shows. */
+const dayNumbers = (shapes: PageShapes) => {
+  const found = new Map<number, Span>();
+  for (const span of shapes.spans) {
+    const text = span.text.trim();
+    if (!/^\d{1,2}$/.test(text)) continue;
+    if (span.size < 10) continue; // the day number is 11pt; events are 8 and under
+    found.set(Number(text), span);
+  }
+  return found;
+};
+
+/** The gaps between consecutive week-row rules. */
+const rowHeights = (shapes: PageShapes) => {
+  // The first rule is the top of the day-name row; every one after it is
+  // the top edge of a week row. The last row has no rule of its own at the
+  // bottom -- it ends at the page edge.
+  const weekRules = shapes.rules.slice(1);
+  return weekRules
+    .slice(1)
+    .map((rule, index) => Number((rule - weekRules[index]).toFixed(1)));
+};
+
+describe("a month that needs six week-rows", () => {
+  it("is drawn in six rows of equal height", async () => {
+    const pdf = await render([]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const heights = rowHeights(shapes);
+
+    // Five gaps between six rows' top edges.
+    expect(heights).toHaveLength(5);
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0])).toBeLessThan(0.5);
+    }
+  });
+
+  it("gives every week its own full-width row", async () => {
+    // The squeeze put two weeks in one row, so the 24th and the 31st shared
+    // a square. They must now be a row apart, and by a whole row.
+    const pdf = await render([]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const numbers = dayNumbers(shapes);
+    const heights = rowHeights(shapes);
+
+    const twentyFourth = numbers.get(24);
+    const thirtyFirst = numbers.get(31);
+    expect(twentyFourth).toBeDefined();
+    expect(thirtyFirst).toBeDefined();
+    expect(thirtyFirst!.y - twentyFourth!.y).toBeCloseTo(heights[0], 0);
+    // Same column: both are Sundays.
+    expect(thirtyFirst!.x).toBeCloseTo(twentyFourth!.x, 0);
+  });
+
+  it("the last row reaches the bottom of the page like the others", async () => {
+    const pdf = await render([]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const heights = rowHeights(shapes);
+    const lastRule = shapes.rules[shapes.rules.length - 1];
+
+    // Letter landscape is 612pt tall. The final row runs from the last rule
+    // to the page edge and is the same height as the rest.
+    expect(612 - lastRule).toBeCloseTo(heights[0], 0);
+  });
+
+  it("an event's text never runs into the day number", async () => {
+    // The exact collision in the squeezed row: the day number's box and the
+    // first event's box overlapped, so a longer name ran into the number.
+    const pdf = await render([
+      event({
+        name: "Elk Grove Community Chorus Winter Concert",
+        description: "Doors at six",
+        date: day(2027, 0, 24),
+      }),
+      event({ name: "Late Night Skate", date: day(2027, 0, 31) }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const numbers = dayNumbers(shapes);
+
+    for (const [day24or31, title] of [
+      [24, "Elk Grove"],
+      [31, "Late Night Skate"],
+    ] as const) {
+      const number = numbers.get(day24or31)!;
+      const text = shapes.spans.filter((span) => span.text.includes(title));
+      expect(text.length, title).toBeGreaterThan(0);
+      for (const span of text) {
+        const sameBand = span.y < number.bottom && span.bottom > number.y;
+        const overlapsSideways = span.x < number.right && span.right > number.x;
+        expect(sameBand && overlapsSideways, `${title}: ${JSON.stringify(span)}`).toBe(
+          false
+        );
+      }
+    }
+  });
+});
+
+describe("what a shorter square holds", () => {
+  it("prints five of nine and says the other four were left off", async () => {
+    const pdf = await render(
+      Array.from({ length: 9 }, (_, index) =>
+        event({
+          name: `Event Number ${index + 1}`,
+          date: day(2027, 0, 24),
+          printPriority: index + 1,
+        })
+      )
+    );
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const text = shapes.spans.map((span) => span.text).join(" ");
+
+    // Five print and one line is given over to saying how many did not.
+    // Nothing is dropped silently -- the squeezed row used to cut everything
+    // past the third event with no marker at all.
+    expect(text).toContain("Event Number 1");
+    // Six lines, one of them given over to the marker: five events print
+    // and the other four are counted.
+    expect(text).toContain("+4 more");
+  });
+
+  it("a day holding six events prints all six", async () => {
+    const pdf = await render(
+      Array.from({ length: 6 }, (_, index) =>
+        event({
+          name: `Six Event ${index + 1}`,
+          date: day(2027, 0, 24),
+          printPriority: index + 1,
+        })
+      )
+    );
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const text = shapes.spans.map((span) => span.text).join(" ");
+
+    for (let index = 1; index <= 6; index += 1) {
+      expect(text, `Six Event ${index}`).toContain(`Six Event ${index}`);
+    }
+    // Six fit exactly, so nothing is counted as left off. This is what
+    // pins the budget at six rather than five.
+    expect(text).not.toMatch(/\+\d more/);
+  });
+
+  it("nothing is drawn over the week below it", async () => {
+    const pdf = await render(
+      Array.from({ length: 9 }, (_, index) =>
+        event({
+          name: `Crowded ${index + 1}`,
+          description: "with a description as well",
+          date: day(2027, 0, 24),
+          printPriority: index + 1,
+        })
+      )
+    );
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const numbers = dayNumbers(shapes);
+    const nextWeek = numbers.get(31)!;
+
+    for (const span of shapes.spans.filter((s) => s.text.includes("Crowded"))) {
+      expect(span.bottom, span.text).toBeLessThan(nextWeek.y);
+    }
+  });
+});
+
+describe("months that fit in five rows are untouched", () => {
+  it("is still drawn in five rows", async () => {
+    const pdf = await render([]);
+    const shapes = await pageShapes(pdf, FIVE_ROW.month);
+    expect(rowHeights(shapes)).toHaveLength(4);
+  });
+
+  it("its squares are taller than a six-row month's", async () => {
+    const pdf = await render([]);
+    const five = rowHeights(await pageShapes(pdf, FIVE_ROW.month))[0];
+    const six = rowHeights(await pageShapes(pdf, SIX_ROW.month))[0];
+
+    expect(five).toBeGreaterThan(six);
+    // The same grid divided by five rather than six.
+    expect(five / six).toBeCloseTo(6 / 5, 1);
+  });
+
+  it("still holds the full eight events on one day", async () => {
+    const pdf = await render(
+      Array.from({ length: 8 }, (_, index) =>
+        event({
+          name: `Full Budget ${index + 1}`,
+          date: day(2027, 1, 10),
+          printPriority: index + 1,
+        })
+      )
+    );
+    const shapes = await pageShapes(pdf, FIVE_ROW.month);
+    const text = shapes.spans.map((span) => span.text).join(" ");
+
+    for (let index = 1; index <= 8; index += 1) {
+      expect(text, `Full Budget ${index}`).toContain(`Full Budget ${index}`);
+    }
+    expect(text).not.toMatch(/\+\d more/);
+  });
+});

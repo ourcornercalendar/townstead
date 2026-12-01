@@ -20,7 +20,18 @@ vi.setConfig({ testTimeout: 60_000 });
  * is real and stays real.
  */
 
-const DAY = new Date(2027, 0, 9).getTime();
+/**
+ * February 2027, which fits in five week-rows.
+ *
+ * That matters here: a month running to six weeks is printed in six shorter
+ * rows and its squares hold six lines instead of eight, so anything about
+ * the full eight-line budget has to be asserted on a five-row month. This
+ * used to be January 2027, which is a six-row month -- the tests were
+ * really measuring the smaller budget without saying so.
+ */
+const DAY = new Date(2027, 1, 9).getTime();
+/** The same day in January 2027, which runs to six rows. */
+const SIX_ROW_DAY = new Date(2027, 0, 9).getTime();
 
 let seq = 0;
 function saved(e: Partial<Doc<"events">> & { name: string }): Doc<"events"> {
@@ -98,7 +109,7 @@ describe("the rest of that day", () => {
 
   it("leaves out events on other days", () => {
     show(draft(), [
-      saved({ name: "Someone Else's Day", date: new Date(2027, 0, 10).getTime() }),
+      saved({ name: "Someone Else's Day", date: new Date(2027, 1, 10).getTime() }),
     ]);
     expect(drawn().join(" ")).not.toContain("Someone Else's Day");
   });
@@ -185,8 +196,8 @@ describe("it agrees with the printed page", () => {
       saved({
         name: "Weekly Market",
         scheduleType: "DAILY_RANGE",
-        startsOn: new Date(2027, 0, 1).getTime(),
-        endsOn: new Date(2027, 0, 31).getTime(),
+        startsOn: new Date(2027, 1, 1).getTime(),
+        endsOn: new Date(2027, 1, 28).getTime(),
         printPriority: 1,
       } as never),
     ]);
@@ -240,6 +251,44 @@ describe("when a day will not all fit", () => {
     );
     // Seven print; the eighth line is given over to the marker.
     expect(drawn()).toHaveLength(7);
+  });
+});
+
+describe("a month that runs to six week-rows", () => {
+  // Those months print in six shorter rows, so a square holds six lines
+  // instead of eight. The preview has to say so: one that looked roomier
+  // than the paper would send Joyce to print with events she never sees.
+  const sixRowDraft = { date: SIX_ROW_DAY };
+
+  it("shows six events where a five-row month shows eight", () => {
+    show(
+      draft({ priority: 12, ...sixRowDraft }),
+      Array.from({ length: 11 }, (_, i) =>
+        saved({
+          name: `Event ${i + 1}`,
+          date: SIX_ROW_DAY,
+          printPriority: i + 1,
+        } as never)
+      )
+    );
+    // Five print; the sixth line is given over to the marker.
+    expect(drawn()).toHaveLength(5);
+  });
+
+  it("counts the ones that will not print", () => {
+    show(
+      draft({ priority: 12, ...sixRowDraft }),
+      Array.from({ length: 11 }, (_, i) =>
+        saved({
+          name: `Event ${i + 1}`,
+          date: SIX_ROW_DAY,
+          printPriority: i + 1,
+        } as never)
+      )
+    );
+    expect(screen.getByTestId("square-preview-full").textContent).toContain(
+      "+7 more"
+    );
   });
 });
 

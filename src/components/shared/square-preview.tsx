@@ -7,6 +7,7 @@ import {
   bySlot,
   clampPriority,
   fitToSquare,
+  lineBudgetForRows,
   inPrintOrder,
 } from "@/lib/events/print-priority";
 import { parseEventTitle } from "@/lib/events/title-format";
@@ -133,7 +134,7 @@ export function SquarePreview({
         ? otherEvents.map((e, i) => (i === existing ? asEvent : e))
         : [...otherEvents, asEvent];
 
-    const { cells } = buildPrintMonth(
+    const { cells, needsSixRows } = buildPrintMonth(
       day.getFullYear(),
       day.getMonth(),
       withDraft
@@ -141,8 +142,14 @@ export function SquarePreview({
     const cell = cells.find((c) => c.day === day.getDate());
     const all = inPrintOrder(cell?.events ?? []);
     // The same fitting the printed page does: the square cannot grow, so a
-    // busy day loses its descriptions and then its last events.
-    const { shown, hidden, linesEach } = fitToSquare(all);
+    // busy day loses its descriptions and then its last events. A month that
+    // runs to six weeks prints in six shorter rows, so its squares hold six
+    // lines rather than eight -- and this preview has to say so, or it
+    // promises room the paper does not have.
+    const { shown, hidden, linesEach } = fitToSquare(
+      all,
+      lineBudgetForRows(needsSixRows ? 6 : 5)
+    );
     return {
       events: shown,
       hidden,

@@ -10,7 +10,7 @@
  * It answers about ONE YEAR, the year being worked on, because that is what
  * gets printed and what the form shows.
  */
-import { SQUARE_LINE_BUDGET } from "./print-priority";
+import { lineBudgetForRows } from "./print-priority";
 import { expandEventOccurrences, type RecurringEventLike } from "./recurrence";
 
 export interface CrowdingSummary {
@@ -70,7 +70,14 @@ export const summariseCrowding = ({
     .map((day) => ({ date: day, existing: taken.get(day) ?? 0 }))
     // Full means the square can no longer print everything on it: this one
     // would be the entry that tips it over.
-    .filter((day) => day.existing + 1 > SQUARE_LINE_BUDGET);
+    //
+    // How much a square holds depends on its own month. A month whose days
+    // spill into a sixth week is printed in six shorter rows, and its
+    // squares hold six lines rather than eight -- so a day in March can be
+    // full at six while a day in April is not full until eight. Working
+    // this out per month is the difference between the warning being right
+    // and being right most of the time.
+    .filter((day) => day.existing + 1 > budgetForMonth(day.date, year));
 
   return {
     total: unique.length,
@@ -95,6 +102,20 @@ const MONTH_NAMES = [
   "November",
   "December",
 ];
+
+/**
+ * What one square holds on the month this date falls in.
+ *
+ * Five week-rows is the usual case and gives eight lines. A month that runs
+ * to six weeks is printed in six shorter rows and gives six.
+ */
+const budgetForMonth = (date: number, year: number) => {
+  const month = new Date(date).getMonth();
+  const firstDayOfWeek = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const rows = Math.ceil((firstDayOfWeek + daysInMonth) / 7);
+  return lineBudgetForRows(rows);
+};
 
 /**
  * Where the dates fall, in as few words as will do.

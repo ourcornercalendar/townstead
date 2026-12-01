@@ -46,15 +46,25 @@ function event(e: TestEvent): Doc<"events"> {
   } as Doc<"events">;
 }
 
-async function renderJanuary(events: Doc<"events">[]) {
+async function renderJanuary(events: Doc<"events">[], year = 2027) {
   const buffer = await generateCalendarPdf({
-    year: 2027,
+    year,
     events,
     editionLabel: "Community Calendar",
     calendarEditionId: null,
   });
   return buffer;
 }
+
+/**
+ * January 2026 needs five week-rows; January 2027 needs six.
+ *
+ * That difference now matters, because a six-row month is drawn in six
+ * shorter squares and each one holds six lines instead of eight. Anything
+ * about the full eight-line budget has to be asserted on a five-row month,
+ * or it is really testing the six-line one.
+ */
+const FIVE_ROW_JANUARY = 2026;
 
 describe("the printed calendar square", () => {
   it("prints the name and the description, and never the time", async () => {
@@ -284,18 +294,25 @@ describe("the printed calendar square", () => {
 
   it("prints every event on a crowded day, dropping none", async () => {
     // The one failure nobody would notice until the calendar was on paper.
+    // On a five-row month, where a square holds the full eight lines.
     const names = Array.from({ length: 8 }, (_, i) => `Event Number ${i + 1}`);
     const pdf = await renderJanuary(
       names.map((name, i) =>
-        event({ name, date: day(2027, 0, 9), printPriority: i + 1 } as TestEvent)
-      )
+        event({
+          name,
+          date: day(FIVE_ROW_JANUARY, 0, 9),
+          printPriority: i + 1,
+        } as TestEvent)
+      ),
+      FIVE_ROW_JANUARY
     );
     const text = await pdfText(pdf);
     for (const name of names) expect(text).toContain(name);
   });
 
-  it("still renders a month whose squares are squeezed together", async () => {
-    // January 2027 needs six week rows, so the last two share a cell.
+  it("prints the last week of a month that needs six rows", async () => {
+    // January 2027 runs to six week-rows. It used to be drawn in five, with
+    // the last two weeks squeezed into one row as half-height halves.
     const pdf = await renderJanuary([
       event({ name: "Month End Thing", description: "in a tight square", date: day(2027, 0, 31) }),
     ]);
@@ -549,10 +566,11 @@ describe("the printed calendar square", () => {
       Array.from({ length: 12 }, (_, i) =>
         event({
           name: `Event Number ${i + 1}`,
-          date: day(2027, 0, 9),
+          date: day(FIVE_ROW_JANUARY, 0, 9),
           printPriority: i + 1,
         } as TestEvent)
-      )
+      ),
+      FIVE_ROW_JANUARY
     );
     const text = (await pdfSpans(pdf)).map((s) => s.text).join(" ");
     // Seven print, one line is given to saying so.

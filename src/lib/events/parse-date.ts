@@ -101,7 +101,24 @@ export function parseTypedDate(
   if (lower === "today" || lower === "tomorrow" || lower === "yesterday") {
     const now = new Date();
     const offset = lower === "tomorrow" ? 1 : lower === "yesterday" ? -1 : 0;
-    return atMidnight(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    // The day is rolled over FIRST, then validated.
+    //
+    // Passing `getDate() + offset` straight to atMidnight meant "yesterday"
+    // on the 1st asked for day 0 and "tomorrow" on the 31st asked for day
+    // 32 -- both of which that function rightly refuses, because for a date
+    // somebody typed they are nonsense. For these three words they are not:
+    // the rollover into the next or previous month is the whole point. The
+    // box simply did nothing on the first and last days of a month.
+    const rolled = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + offset
+    );
+    return atMidnight(
+      rolled.getFullYear(),
+      rolled.getMonth(),
+      rolled.getDate()
+    );
   }
 
   // Strip a leading weekday ("Tue, Nov 3") and any ordinal suffix ("3rd").

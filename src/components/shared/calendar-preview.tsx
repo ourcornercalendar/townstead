@@ -10,6 +10,7 @@ import {
   bySlot,
   clampPriority,
   fitToSquare,
+  lineBudgetForRows,
   inPrintOrder,
 } from "@/lib/events/print-priority";
 import { Button } from "@/components/ui/button";
@@ -74,10 +75,14 @@ export function CalendarPreview({
   const [year, setYear] = useState(initialYear ?? now.getFullYear());
   const [month, setMonth] = useState(initialMonth ?? now.getMonth());
 
-  const { cells, needsSplit } = useMemo(
+  const { cells, needsSixRows } = useMemo(
     () => buildPrintMonth(year, month, events),
     [year, month, events]
   );
+  // What a square on THIS month holds. A month that runs to six weeks is
+  // printed in six shorter rows, so saying "eight" here would promise room
+  // that the paper does not have.
+  const lineBudget = lineBudgetForRows(needsSixRows ? 6 : 5);
 
   const step = (by: number) => {
     const d = new Date(year, month + by, 1);
@@ -129,15 +134,15 @@ export function CalendarPreview({
         </Button>
       </div>
 
-      {needsSplit && (
+      {needsSixRows && (
         <p
-          data-testid="preview-split-note"
+          data-testid="preview-six-rows-note"
           className="flex items-start gap-2 border-b bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
         >
           <Info className="mt-px size-3.5 shrink-0" />
-          This month needs six rows, so on paper the last two weeks share one
-          row of squares and each day shows at most three events. Everything
-          below is still on the calendar.
+          This month runs to six weeks, so on paper it prints in six rows
+          instead of five. The squares are a little shorter and each day
+          shows up to six events rather than eight.
         </p>
       )}
 
@@ -159,6 +164,7 @@ export function CalendarPreview({
             day={cell.day}
             events={cell.events}
             canEdit={canEdit}
+            lineBudget={lineBudget}
             onSetPriority={onSetPriority}
           />
         ))}
@@ -178,11 +184,14 @@ function DaySquare({
   day,
   events,
   canEdit,
+  lineBudget,
   onSetPriority,
 }: {
   day: number | null;
   events: PrintedEvent[];
   canEdit: boolean;
+  /** What this month's squares hold: fewer on a six-row month. */
+  lineBudget: number;
   onSetPriority?: (id: string, priority: number) => Promise<void>;
 }) {
   // The same fitting and slotting the printed square uses — empty slots and
@@ -190,7 +199,7 @@ function DaySquare({
   // at the floor. Fitting first matters: a printed square is a fixed size,
   // so a month view that listed events which never reach the paper would
   // be telling whoever is arranging it something untrue.
-  const { shown, hidden } = fitToSquare(inPrintOrder(events));
+  const { shown, hidden } = fitToSquare(inPrintOrder(events), lineBudget);
   const slots = bySlot(shown);
 
   if (day === null) {

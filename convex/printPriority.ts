@@ -163,6 +163,44 @@ export function bySlot<T extends { priority: number }>(
 export const SQUARE_LINE_BUDGET = 8;
 
 /**
+ * How many week-rows a month is drawn in, and what that leaves each square.
+ *
+ * Most months need five rows. A month whose days spill into a sixth week
+ * gets six, and the page is a fixed height, so those squares are shorter and
+ * hold fewer lines.
+ *
+ * Worked out the same way as SQUARE_LINE_BUDGET above rather than guessed:
+ * the grid is 564.25pt of page divided by the number of rows, less 13pt of
+ * clearance for the day number in the corner and 8pt of padding, over 11.2pt
+ * per line (8pt type on 1.4 leading).
+ *
+ *     5 rows -> 112.9pt squares -> 8 lines
+ *     6 rows ->  94.0pt squares -> 6 lines
+ *
+ * This used to be the other way round: every month was drawn in exactly five
+ * rows, and a six-week month had its last two weeks squeezed into one row as
+ * two half-height halves. Joyce reported that the fifth week "breaks apart"
+ * and its events "float" -- which is exactly what a 56pt square looks like
+ * under a 113pt one. Six honest rows cost those months two lines a square;
+ * the months that fit in five are untouched.
+ */
+export const GRID_HEIGHT = 564.25;
+const DAY_NUMBER_CLEARANCE = 13;
+const SQUARE_PADDING = 8;
+const LINE_HEIGHT = 11.2;
+
+export function lineBudgetForRows(rowCount: number): number {
+  if (rowCount <= 5) return SQUARE_LINE_BUDGET;
+  const square = GRID_HEIGHT / rowCount;
+  return Math.max(
+    1,
+    Math.floor(
+      (square - DAY_NUMBER_CLEARANCE - SQUARE_PADDING) / LINE_HEIGHT
+    )
+  );
+}
+
+/**
  * How many lines each event on a day may use.
  *
  * The budget is shared out evenly, which gives descriptions room on a quiet
@@ -178,9 +216,12 @@ export const SQUARE_LINE_BUDGET = 8;
  * never less than one line: an event that cannot show its name may as well
  * not be on the calendar.
  */
-export function linesPerEvent(count: number): number {
-  if (count <= 0) return SQUARE_LINE_BUDGET;
-  return Math.max(1, Math.floor(SQUARE_LINE_BUDGET / count));
+export function linesPerEvent(
+  count: number,
+  budget: number = SQUARE_LINE_BUDGET
+): number {
+  if (count <= 0) return budget;
+  return Math.max(1, Math.floor(budget / count));
 }
 
 /**
@@ -191,20 +232,23 @@ export function linesPerEvent(count: number): number {
  * printed calendar needs to know that a day was trimmed; finding out from
  * the finished calendar is too late.
  */
-export function fitToSquare<T>(events: readonly T[]): {
+export function fitToSquare<T>(
+  events: readonly T[],
+  budget: number = SQUARE_LINE_BUDGET
+): {
   shown: T[];
   hidden: number;
   linesEach: number;
 } {
-  if (events.length <= SQUARE_LINE_BUDGET) {
+  if (events.length <= budget) {
     return {
       shown: [...events],
       hidden: 0,
-      linesEach: linesPerEvent(events.length),
+      linesEach: linesPerEvent(events.length, budget),
     };
   }
   // One line kept back for the "+N more" marker.
-  const room = SQUARE_LINE_BUDGET - 1;
+  const room = budget - 1;
   return {
     shown: events.slice(0, room),
     hidden: events.length - room,

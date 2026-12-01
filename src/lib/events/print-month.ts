@@ -11,8 +11,8 @@ import { priorityOf } from "./print-priority";
  * with the real one most of the time. Both call this.
  *
  * It does not know anything about paper or about React: it answers which
- * events fall on which day, in which position, and whether the month needs
- * six week-rows squeezed into five.
+ * events fall on which day, in which position, and whether the month runs to
+ * six week-rows.
  */
 
 export type PrintedEvent = {
@@ -35,10 +35,14 @@ export type CalendarDayCell = {
 export type PrintMonth = {
   cells: CalendarDayCell[];
   /**
-   * True when the month needs six week-rows. The printed page squeezes the
-   * last two into one cell; the preview says so rather than pretending.
+   * True when the month's days spill into a sixth week.
+   *
+   * The printed page draws such a month in six rows rather than five, so its
+   * squares are shorter and hold fewer lines -- see lineBudgetForRows. It
+   * used to squeeze the last two weeks into a single row as two half-height
+   * halves, which is what Joyce reported as the fifth week breaking apart.
    */
-  needsSplit: boolean;
+  needsSixRows: boolean;
 };
 
 export function buildPrintMonth(
@@ -75,5 +79,5 @@ export function buildPrintMonth(
   }
   while (cells.length % 7 !== 0) cells.push({ day: null, events: [] });
 
-  return { cells, needsSplit: cells.length > 35 };
+  return { cells, needsSixRows: cells.length > 35 };
 }

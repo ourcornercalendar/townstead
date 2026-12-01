@@ -12,6 +12,7 @@ import {
   bySlot,
   inPrintOrder,
   fitToSquare,
+  lineBudgetForRows,
 } from "@/lib/events/print-priority";
 // The month is laid out by a function the on-screen preview also calls, so
 // "preview" genuinely means "what will print" rather than a second opinion.
@@ -252,57 +253,6 @@ const styles = StyleSheet.create({
   scusdInk: {
     color: PALETTE.scusd,
   },
-  splitDayCell: {
-    flex: 1,
-    borderRightWidth: 0.5,
-    borderRightColor: PALETTE.border,
-    flexDirection: "column",
-    padding: 0,
-  },
-  splitHalf: {
-    flex: 1,
-    padding: 4,
-    position: "relative",
-    // Now that a row cannot stretch, this is what stops an over-full day
-    // printing across the week beneath it. Clipped at the border is a
-    // problem the designer can see; printed over next Tuesday is not.
-    overflow: "hidden",
-  },
-  splitHalfTop: {
-    borderBottomWidth: 0.5,
-    borderBottomColor: PALETTE.border,
-  },
-  splitDayNumber: {
-    position: "absolute",
-    top: 2,
-    right: 4,
-    fontSize: 9,
-    fontWeight: "bold",
-  },
-  splitEventsList: {
-    flexGrow: 1,
-    flexDirection: "column",
-    paddingTop: 9,
-  },
-  splitEventItem: {
-    marginBottom: 0.5,
-  },
-  splitEventTitle: {
-    fontSize: 7,
-    fontWeight: "bold",
-    lineHeight: 1.1,
-  },
-  splitEventTitleRegular: {
-    // The regular-weight part of a title on a shared day. Same size and
-    // leading as splitEventTitle; only the weight differs.
-    fontSize: 7,
-    lineHeight: 1.1,
-    fontWeight: "normal",
-  },
-  splitEventDescription: {
-    fontSize: 6.5,
-    lineHeight: 1.1,
-  },
 });
 
 /**
@@ -397,15 +347,21 @@ function EventLines({
 function DayCell({
   cell,
   isLast,
+  lineBudget,
 }: {
   cell: CalendarDayCell;
   isLast: boolean;
+  /** How many lines this month's squares hold. Six-row months hold fewer. */
+  lineBudget: number;
 }) {
   // What will fit, before anything is positioned. The square cannot grow —
   // it is a printed grid — so a day with more on it than fits loses its
   // descriptions first and then its last events, rather than the layout
   // cramming everything in on top of itself.
-  const { shown, hidden, linesEach } = fitToSquare(inPrintOrder(cell.events));
+  const { shown, hidden, linesEach } = fitToSquare(
+    inPrintOrder(cell.events),
+    lineBudget
+  );
   // One slot per position, slot 1 at the top. Five of them normally; more if
   // something on this day is numbered past five.
   const slots = bySlot(shown);
@@ -452,51 +408,6 @@ function DayCell({
   );
 }
 
-function SplitDayCell({
-  topCell,
-  bottomCell,
-  isLast,
-}: {
-  topCell: CalendarDayCell;
-  bottomCell: CalendarDayCell;
-  isLast: boolean;
-}) {
-  // A squeezed square -- the fifth and sixth weeks share one cell -- so the
-  // three bands would be a couple of millimetres each and mean nothing. The
-  // events are listed in placement order instead, which keeps the same
-  // sequence without pretending to a precision the space does not allow.
-  const renderHalf = (cell: CalendarDayCell, isTop: boolean) => {
-    const ordered = inPrintOrder(cell.events);
-    return (
-      <View style={[styles.splitHalf, isTop ? styles.splitHalfTop : {}]}>
-        {cell.day !== null && (
-          <>
-            <Text style={styles.splitDayNumber}>{cell.day}</Text>
-            <View style={styles.splitEventsList}>
-              {ordered.slice(0, 3).map((event, idx) => (
-                <EventLines
-                  key={idx}
-                  event={event}
-                  itemStyle={styles.splitEventItem}
-                  titleStyle={styles.splitEventTitle}
-                  titleRegularStyle={styles.splitEventTitleRegular}
-                  descriptionStyle={styles.splitEventDescription}
-                />
-              ))}
-            </View>
-          </>
-        )}
-      </View>
-    );
-  };
-
-  return (
-    <View style={[styles.splitDayCell, isLast ? styles.dayCellLast : {}]}>
-      {renderHalf(topCell, true)}
-      {renderHalf(bottomCell, false)}
-    </View>
-  );
-}
 
 function MonthPage({
   year,
@@ -509,10 +420,23 @@ function MonthPage({
   editionLabel: string;
   events: Doc<"events">[];
 }) {
-  const { cells, needsSplit } = buildPrintMonth(year, monthIndex, events);
-  const completeRows = needsSplit ? 4 : 5;
+  const { cells, needsSixRows } = buildPrintMonth(year, monthIndex, events);
+  // A month that spills into a sixth week is drawn in six rows, not five.
+  //
+  // It used to be five always, with the last two weeks squeezed into one row
+  // as two half-height halves. That is what Joyce saw as the fifth week
+  // "breaking apart" with its events "floating": a 56pt square sitting under
+  // a 113pt one, its day number and its first event on the same line.
+  //
+  // The rows divide the page by count on their own (see weekRow's flexBasis),
+  // so six of them simply come out shorter -- 94pt instead of 113pt. What
+  // that leaves each square is worked out in lineBudgetForRows rather than
+  // assumed, so a day on one of these months loses its descriptions one
+  // event sooner and still never prints over the week below.
+  const rowCount = needsSixRows ? 6 : 5;
+  const lineBudget = lineBudgetForRows(rowCount);
   const rows: CalendarDayCell[][] = [];
-  for (let r = 0; r < completeRows; r++) {
+  for (let r = 0; r < rowCount; r++) {
     rows.push(cells.slice(r * 7, r * 7 + 7));
   }
 
@@ -547,26 +471,11 @@ function MonthPage({
                 key={cIdx}
                 cell={cell}
                 isLast={cIdx === 6}
+                lineBudget={lineBudget}
               />
             ))}
           </View>
         ))}
-        {needsSplit && (
-          <View style={styles.weekRow}>
-            {Array.from({ length: 7 }).map((_, cIdx) => {
-              const top = cells[28 + cIdx] ?? { day: null, events: [] };
-              const bottom = cells[35 + cIdx] ?? { day: null, events: [] };
-              return (
-                <SplitDayCell
-                  key={cIdx}
-                  topCell={top}
-                  bottomCell={bottom}
-                  isLast={cIdx === 6}
-                />
-              );
-            })}
-          </View>
-        )}
       </View>
     </Page>
   );

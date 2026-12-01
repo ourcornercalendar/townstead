@@ -134,6 +134,59 @@ describe("days that are already full", () => {
   });
 });
 
+describe("months whose squares hold less", () => {
+  // May 2026 runs to six week-rows, so on paper it prints in six shorter
+  // squares holding six lines rather than eight. A day there is full two
+  // events sooner, and the warning has to know that -- otherwise it stays
+  // quiet about exactly the month most likely to overflow.
+  const manyOn = (count: number, month: number, day: number) =>
+    Array.from({ length: count }, () => single(2026, month, day));
+
+  it("six events fill a day in May but not one in June", () => {
+    // May 2026 needs six rows; June 2026 fits in five.
+    const may = summariseCrowding({
+      draft: single(2026, 5, 12),
+      existing: manyOn(6, 5, 12),
+      year: 2026,
+    });
+    const june = summariseCrowding({
+      draft: single(2026, 6, 10),
+      existing: manyOn(6, 6, 10),
+      year: 2026,
+    });
+
+    expect(may.crowdedDays.length).toBe(1);
+    expect(june.crowdedDays).toEqual([]);
+  });
+
+  it("five events fill neither", () => {
+    // The other side of the line, so the test above cannot pass by calling
+    // every May day full.
+    const may = summariseCrowding({
+      draft: single(2026, 5, 12),
+      existing: manyOn(5, 5, 12),
+      year: 2026,
+    });
+    expect(may.crowdedDays).toEqual([]);
+  });
+
+  it("a five-row month still takes eight before it is full", () => {
+    const march = summariseCrowding({
+      draft: single(2026, 3, 15),
+      existing: manyOn(7, 3, 15),
+      year: 2026,
+    });
+    const full = summariseCrowding({
+      draft: single(2026, 3, 15),
+      existing: manyOn(8, 3, 15),
+      year: 2026,
+    });
+
+    expect(march.crowdedDays).toEqual([]);
+    expect(full.crowdedDays.length).toBe(1);
+  });
+});
+
 describe("the warning Joyce reads", () => {
   it("says nothing for a one-off on a quiet day", () => {
     const summary = summariseCrowding({
