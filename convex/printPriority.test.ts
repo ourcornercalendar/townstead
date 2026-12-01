@@ -230,7 +230,9 @@ describe("what fits in a printed square", () => {
   it("keeps the first events in print order, not an arbitrary few", () => {
     const events = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
     expect(fitToSquare(events).shown[0]).toBe("a");
-    expect(fitToSquare(events).shown).toEqual(events.slice(0, 7));
+    expect(fitToSquare(events).shown).toEqual(
+      events.slice(0, SQUARE_LINE_BUDGET - 1)
+    );
   });
 
   it("copes with an empty day", () => {

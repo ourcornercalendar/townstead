@@ -95,6 +95,7 @@ vi.mock("@/hooks/use-org", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { EventForm } = await import("./event-form");
+const { SQUARE_LINE_BUDGET } = await import("@/lib/events/print-priority");
 
 /** The schedule dropdown, found by the options it holds rather than by
  *  position, so adding another dropdown above it cannot silently retarget
@@ -396,8 +397,10 @@ describe("old repeat details do not linger", () => {
 });
 
 describe("the crowding warning", () => {
-  /** Eight events on 15 March 2027, which fills that square. */
-  const eightOnTheFifteenth = Array.from({ length: 8 }, (_, index) => ({
+  /** As many events on 15 March 2027 as that square holds, so one more
+   *  tips it over. Taken from the budget, which follows from the type size
+   *  and the page geometry rather than being a number anyone chose. */
+  const fillTheFifteenth = Array.from({ length: SQUARE_LINE_BUDGET }, (_, index) => ({
     _id: `filler_${index}`,
     name: `Filler ${index}`,
     date: new Date(2027, 2, 15).getTime(),
@@ -420,7 +423,7 @@ describe("the crowding warning", () => {
   });
 
   it("warns when the repeat lands on a day that is already full", async () => {
-    listedEvents.current = eightOnTheFifteenth;
+    listedEvents.current = fillTheFifteenth;
     openEditing(
       eventWith({ scheduleType: "WEEKLY_DAYS", repeatWeekdays: ["MONDAY"] })
     );
@@ -435,7 +438,7 @@ describe("the crowding warning", () => {
   });
 
   it("stops warning about a full day once that date is skipped", async () => {
-    listedEvents.current = eightOnTheFifteenth;
+    listedEvents.current = fillTheFifteenth;
     openEditing(
       eventWith({
         scheduleType: "WEEKLY_DAYS",
@@ -463,7 +466,10 @@ describe("the crowding warning", () => {
       scheduleType: "WEEKLY_DAYS",
       repeatWeekdays: ["MONDAY"],
     });
-    listedEvents.current = [editing, ...eightOnTheFifteenth.slice(0, 7)];
+    listedEvents.current = [
+      editing,
+      ...fillTheFifteenth.slice(0, SQUARE_LINE_BUDGET - 1),
+    ];
     openEditing(editing);
     expect(screen.getByTestId("crowding-warning").textContent).not.toContain(
       "already full"
@@ -477,7 +483,7 @@ describe("the crowding warning", () => {
       scheduleType: "WEEKLY_DAYS",
       repeatWeekdays: ["MONDAY"],
     });
-    listedEvents.current = [editing, ...eightOnTheFifteenth];
+    listedEvents.current = [editing, ...fillTheFifteenth];
     openEditing(editing);
     expect(screen.getByTestId("crowding-warning").textContent).toContain(
       "already full"

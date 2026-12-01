@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import { CalendarPreview } from "./calendar-preview";
+import {
+  lineBudgetForRows,
+  SQUARE_LINE_BUDGET,
+} from "@/lib/events/print-priority";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -147,15 +151,17 @@ describe("what the preview shows", () => {
   });
 
   it("fits a six-row month's squares to what they really hold", () => {
-    // January 2027 runs to six rows: six lines a square, one of them given
-    // to the marker. The same twelve events draw seven in February.
+    // January 2027 runs to six rows, so its squares hold fewer lines than
+    // February's -- one of them given to the marker.
     show(
       Array.from({ length: 12 }, (_, i) =>
         event({ name: `Event ${i + 1}`, day: 9, printPriority: i + 1 } as never)
       )
     );
-    expect(namesIn(9)).toHaveLength(5);
-    expect(squareFor(9).textContent).toContain("+7 more");
+    const printed = lineBudgetForRows(6) - 1;
+    expect(printed).toBeLessThan(SQUARE_LINE_BUDGET - 1);
+    expect(namesIn(9)).toHaveLength(printed);
+    expect(squareFor(9).textContent).toContain(`+${12 - printed} more`);
   });
 });
 
@@ -244,9 +250,9 @@ describe("a day that will not all print", () => {
   // The printed square is a fixed size. A month view that listed events
   // which never reach the paper would mislead whoever is arranging it.
   it("shows only what fits, and says how many did not", () => {
-    // February 2027, which fits in five rows: eight lines a square, seven
-    // events drawn and the eighth line given to the marker. January 2027
-    // runs to six rows and would really be testing the smaller budget.
+    // February 2027, which fits in five rows and so gets the full budget.
+    // January 2027 runs to six rows and would really be testing the
+    // smaller one.
     show(
       Array.from({ length: 12 }, (_, i) =>
         event({
@@ -258,8 +264,10 @@ describe("a day that will not all print", () => {
       ),
       { initialMonth: 1 }
     );
-    expect(namesIn(9)).toHaveLength(7);
-    expect(squareFor(9).textContent).toContain("+5 more");
+    // One line of the budget goes to the marker; the rest are drawn.
+    const printed = SQUARE_LINE_BUDGET - 1;
+    expect(namesIn(9)).toHaveLength(printed);
+    expect(squareFor(9).textContent).toContain(`+${12 - printed} more`);
   });
 
   it("says nothing of the sort on an ordinary day", () => {

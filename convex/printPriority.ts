@@ -149,18 +149,73 @@ export function bySlot<T extends { priority: number }>(
 }
 
 /**
- * How much a printed square holds.
+ * The page geometry the squares are worked out from.
  *
- * A square is 112.9pt tall (the page divided evenly between five rows — the
- * rows do NOT stretch to fit, because this calendar is printed on paper and
- * the grid has to line up). Take off 13pt of clearance for the day number
- * in the corner and 8pt of padding and about 92pt is left, which at 8pt
- * type on 1.4 leading is eight lines.
- *
- * Measured off a rendered page rather than guessed; if the page geometry
- * ever changes, re-measure rather than nudging this.
+ * Measured off a rendered page rather than guessed: the grid is 564.25pt of
+ * letter-landscape page below the headers, a square takes 13pt of clearance
+ * for the day number in its corner and 8pt of padding. If the page geometry
+ * ever changes, re-measure rather than nudging these.
  */
-export const SQUARE_LINE_BUDGET = 8;
+export const GRID_HEIGHT = 564.25;
+const SQUARE_PADDING = 8;
+
+/**
+ * The day number in the corner, and the room the events have to leave it.
+ *
+ * DERIVED, not chosen. It used to be a flat 13pt, which was a point and a
+ * half short of the 11pt number's own glyph box -- and at 8pt type nobody
+ * noticed, because a title wrapped before its first line reached the
+ * corner. At 7pt more characters fit on that line, it reached across, and
+ * the two boxes touched. Working the clearance out from the number's size
+ * means it cannot fall behind it again.
+ */
+export const DAY_NUMBER_PT = 11;
+export const DAY_NUMBER_TOP = 3;
+export const DAY_NUMBER_CLEARANCE = Math.ceil(
+  DAY_NUMBER_TOP + DAY_NUMBER_PT * 1.4
+);
+
+/**
+ * The type the squares are set in.
+ *
+ * These live here, beside the arithmetic that depends on them, rather than
+ * in the stylesheet -- a square's line budget is worked out FROM the type
+ * size, so the two must not be allowed to drift apart. The PDF styles and
+ * the on-screen previews all read them from here.
+ *
+ * Joyce asked for them a little smaller so longer names fit. An event called
+ * "Elk Grove Chamber Coffee & Commerce - elkgroveca.com" was taking three
+ * lines of an eight-line square and still being cut off; the printed
+ * calendar she works from sets its listings at about this size.
+ */
+export const EVENT_TITLE_PT = 7;
+export const EVENT_DESCRIPTION_PT = 6.5;
+
+/**
+ * 1.4, not 1.2. Helvetica's glyph box measures about 1.38 of the font size,
+ * so tighter leading draws each line into the one above it and the words
+ * look bruised.
+ */
+export const EVENT_LEADING = 1.4;
+
+const LINE_HEIGHT = EVENT_TITLE_PT * EVENT_LEADING;
+
+/** How many lines of event text a square of this height holds. */
+function lineBudgetFor(squareHeight: number): number {
+  return Math.max(
+    1,
+    Math.floor(
+      (squareHeight - DAY_NUMBER_CLEARANCE - SQUARE_PADDING) / LINE_HEIGHT
+    )
+  );
+}
+
+/**
+ * How much an ordinary printed square holds -- the five-row case.
+ *
+ * At 7pt type that is nine lines; it was eight when the type was 8pt.
+ */
+export const SQUARE_LINE_BUDGET = lineBudgetFor(GRID_HEIGHT / 5);
 
 /**
  * How many week-rows a month is drawn in, and what that leaves each square.
@@ -169,35 +224,18 @@ export const SQUARE_LINE_BUDGET = 8;
  * gets six, and the page is a fixed height, so those squares are shorter and
  * hold fewer lines.
  *
- * Worked out the same way as SQUARE_LINE_BUDGET above rather than guessed:
- * the grid is 564.25pt of page divided by the number of rows, less 13pt of
- * clearance for the day number in the corner and 8pt of padding, over 11.2pt
- * per line (8pt type on 1.4 leading).
- *
- *     5 rows -> 112.9pt squares -> 8 lines
- *     6 rows ->  94.0pt squares -> 6 lines
+ *     5 rows -> 112.9pt squares
+ *     6 rows ->  94.0pt squares
  *
  * This used to be the other way round: every month was drawn in exactly five
  * rows, and a six-week month had its last two weeks squeezed into one row as
  * two half-height halves. Joyce reported that the fifth week "breaks apart"
  * and its events "float" -- which is exactly what a 56pt square looks like
- * under a 113pt one. Six honest rows cost those months two lines a square;
- * the months that fit in five are untouched.
+ * under a 113pt one. Six honest rows cost those months a couple of lines a
+ * square; the months that fit in five are untouched.
  */
-export const GRID_HEIGHT = 564.25;
-const DAY_NUMBER_CLEARANCE = 13;
-const SQUARE_PADDING = 8;
-const LINE_HEIGHT = 11.2;
-
 export function lineBudgetForRows(rowCount: number): number {
-  if (rowCount <= 5) return SQUARE_LINE_BUDGET;
-  const square = GRID_HEIGHT / rowCount;
-  return Math.max(
-    1,
-    Math.floor(
-      (square - DAY_NUMBER_CLEARANCE - SQUARE_PADDING) / LINE_HEIGHT
-    )
-  );
+  return lineBudgetFor(GRID_HEIGHT / Math.max(1, rowCount));
 }
 
 /**

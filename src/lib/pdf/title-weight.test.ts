@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { generateCalendarPdf } from "./calendar-grid";
+import {
+  EVENT_DESCRIPTION_PT,
+  EVENT_TITLE_PT,
+} from "@/lib/events/print-priority";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -104,8 +108,8 @@ describe("a title that is part bold, part regular", () => {
       .map((span) => span.size);
 
     expect(new Set(sizes).size).toBe(1);
-    // And it is the title size, not the description's 7.5.
-    expect(sizes[0]).toBe(8);
+    // And it is the title size, not the description's.
+    expect(sizes[0]).toBe(EVENT_TITLE_PT);
   });
 
   it("marks the middle of a title", async () => {
@@ -150,7 +154,8 @@ describe("a title that is part bold, part regular", () => {
     expect(description?.bold).toBe(false);
     // Still the smaller description size: a regular-weight part of the
     // title must not be mistaken for one.
-    expect(description?.size).toBe(7.5);
+    expect(description?.size).toBe(EVENT_DESCRIPTION_PT);
+    expect(EVENT_DESCRIPTION_PT).toBeLessThan(EVENT_TITLE_PT);
   });
 
   it("works on a month that needs six week-rows", async () => {
@@ -170,7 +175,7 @@ describe("a title that is part bold, part regular", () => {
     // The ordinary title size, which is what a six-row month uses now.
     expect(
       spans.find((span) => span.text.includes("Thanksgiving"))?.size
-    ).toBe(8);
+    ).toBe(EVENT_TITLE_PT);
   });
 
   it("leaves the other titles on a busy day alone", async () => {

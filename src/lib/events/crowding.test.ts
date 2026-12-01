@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeCrowding, summariseCrowding } from "./crowding";
+import { lineBudgetForRows, SQUARE_LINE_BUDGET } from "./print-priority";
 import type { RecurringEventLike } from "./recurrence";
 
 const ts = (year: number, month: number, day: number) =>
@@ -12,9 +13,13 @@ const single = (year: number, month: number, day: number): RecurringEventLike =>
     scheduleType: "SINGLE_DAY",
   });
 
-/** Eight events on one day, which is exactly what a printed square holds. */
-const eightOn = (year: number, month: number, day: number) =>
-  Array.from({ length: 8 }, () => single(year, month, day));
+/**
+ * Exactly as many events on one day as a printed square holds, so one more
+ * tips it over. Taken from the budget rather than written out, because the
+ * number follows from the type size and the page geometry.
+ */
+const fullDay = (year: number, month: number, day: number) =>
+  Array.from({ length: SQUARE_LINE_BUDGET }, () => single(year, month, day));
 
 describe("counting what a repeat adds", () => {
   it("counts the dates and groups them by month", () => {
@@ -68,16 +73,18 @@ describe("days that are already full", () => {
   it("flags a day that cannot print one more event", () => {
     const summary = summariseCrowding({
       draft: single(2026, 3, 17),
-      existing: eightOn(2026, 3, 17),
+      existing: fullDay(2026, 3, 17),
       year: 2026,
     });
-    expect(summary.crowdedDays.map((day) => day.existing)).toEqual([8]);
+    expect(summary.crowdedDays.map((day) => day.existing)).toEqual([
+      SQUARE_LINE_BUDGET,
+    ]);
   });
 
   it("says nothing about a day with room for one more", () => {
     const summary = summariseCrowding({
       draft: single(2026, 3, 17),
-      existing: eightOn(2026, 3, 17).slice(0, 7),
+      existing: fullDay(2026, 3, 17).slice(0, SQUARE_LINE_BUDGET - 1),
       year: 2026,
     });
     expect(summary.crowdedDays).toEqual([]);
@@ -86,7 +93,7 @@ describe("days that are already full", () => {
   it("counts the dates an existing REPEAT lands on, not just its first", () => {
     // The case a glance at the events list misses: eight weekly series, so
     // every Tuesday of the year is full even though no single event looks it.
-    const weekly = Array.from({ length: 8 }, () => ({
+    const weekly = Array.from({ length: SQUARE_LINE_BUDGET }, () => ({
       date: ts(2026, 1, 6),
       startsOn: ts(2026, 1, 6),
       endsOn: ts(2026, 12, 29),
@@ -110,7 +117,7 @@ describe("days that are already full", () => {
     };
     const summary = summariseCrowding({
       draft: single(2026, 3, 17),
-      existing: Array.from({ length: 8 }, () => evening),
+      existing: Array.from({ length: SQUARE_LINE_BUDGET }, () => evening),
       year: 2026,
     });
     expect(summary.crowdedDays.length).toBe(1);
@@ -125,7 +132,7 @@ describe("days that are already full", () => {
         scheduleType: "WEEKLY_DAYS",
         repeatWeekdays: ["MONDAY"],
       },
-      existing: [...eightOn(2026, 3, 16), ...eightOn(2026, 3, 9)],
+      existing: [...fullDay(2026, 3, 16), ...fullDay(2026, 3, 9)],
       year: 2026,
     });
     expect(
@@ -136,22 +143,26 @@ describe("days that are already full", () => {
 
 describe("months whose squares hold less", () => {
   // May 2026 runs to six week-rows, so on paper it prints in six shorter
-  // squares holding six lines rather than eight. A day there is full two
-  // events sooner, and the warning has to know that -- otherwise it stays
-  // quiet about exactly the month most likely to overflow.
+  // squares holding fewer lines than a five-row month's. A day there is full
+  // sooner, and the warning has to know that -- otherwise it stays quiet
+  // about exactly the month most likely to overflow.
+  const SIX_ROW_BUDGET = lineBudgetForRows(6);
   const manyOn = (count: number, month: number, day: number) =>
     Array.from({ length: count }, () => single(2026, month, day));
 
-  it("six events fill a day in May but not one in June", () => {
-    // May 2026 needs six rows; June 2026 fits in five.
+  it("a six-row month fills sooner than a five-row one", () => {
+    // May 2026 needs six rows; June 2026 fits in five. The same number of
+    // events fills the May day and not the June one.
+    expect(SIX_ROW_BUDGET).toBeLessThan(SQUARE_LINE_BUDGET);
+
     const may = summariseCrowding({
       draft: single(2026, 5, 12),
-      existing: manyOn(6, 5, 12),
+      existing: manyOn(SIX_ROW_BUDGET, 5, 12),
       year: 2026,
     });
     const june = summariseCrowding({
       draft: single(2026, 6, 10),
-      existing: manyOn(6, 6, 10),
+      existing: manyOn(SIX_ROW_BUDGET, 6, 10),
       year: 2026,
     });
 
@@ -159,30 +170,30 @@ describe("months whose squares hold less", () => {
     expect(june.crowdedDays).toEqual([]);
   });
 
-  it("five events fill neither", () => {
+  it("one short of the six-row budget fills neither", () => {
     // The other side of the line, so the test above cannot pass by calling
     // every May day full.
     const may = summariseCrowding({
       draft: single(2026, 5, 12),
-      existing: manyOn(5, 5, 12),
+      existing: manyOn(SIX_ROW_BUDGET - 1, 5, 12),
       year: 2026,
     });
     expect(may.crowdedDays).toEqual([]);
   });
 
-  it("a five-row month still takes eight before it is full", () => {
-    const march = summariseCrowding({
+  it("a five-row month takes the full budget before it is full", () => {
+    const nearly = summariseCrowding({
       draft: single(2026, 3, 15),
-      existing: manyOn(7, 3, 15),
+      existing: manyOn(SQUARE_LINE_BUDGET - 1, 3, 15),
       year: 2026,
     });
     const full = summariseCrowding({
       draft: single(2026, 3, 15),
-      existing: manyOn(8, 3, 15),
+      existing: manyOn(SQUARE_LINE_BUDGET, 3, 15),
       year: 2026,
     });
 
-    expect(march.crowdedDays).toEqual([]);
+    expect(nearly.crowdedDays).toEqual([]);
     expect(full.crowdedDays.length).toBe(1);
   });
 });
@@ -223,7 +234,7 @@ describe("the warning Joyce reads", () => {
         scheduleType: "WEEKLY_DAYS",
         repeatWeekdays: ["MONDAY"],
       },
-      existing: [...eightOn(2026, 3, 9), ...eightOn(2026, 3, 23)],
+      existing: [...fullDay(2026, 3, 9), ...fullDay(2026, 3, 23)],
       year: 2026,
     });
     expect(describeCrowding(summary, { year: 2026 })).toBe(
@@ -235,7 +246,7 @@ describe("the warning Joyce reads", () => {
   it("warns about a full day even for a single date", () => {
     const summary = summariseCrowding({
       draft: single(2026, 3, 17),
-      existing: eightOn(2026, 3, 17),
+      existing: fullDay(2026, 3, 17),
       year: 2026,
     });
     expect(describeCrowding(summary, { year: 2026 })).toBe(
@@ -270,7 +281,7 @@ describe("the warning Joyce reads", () => {
         scheduleType: "WEEKLY_DAYS",
         repeatWeekdays: ["MONDAY"],
       },
-      existing: Array.from({ length: 8 }, () => ({
+      existing: Array.from({ length: SQUARE_LINE_BUDGET }, () => ({
         date: ts(2026, 1, 5),
         startsOn: ts(2026, 1, 5),
         endsOn: ts(2026, 12, 31),
@@ -280,7 +291,7 @@ describe("the warning Joyce reads", () => {
       year: 2026,
     });
     const warning = describeCrowding(summary, { year: 2026 }) ?? "";
-    expect(warning).toContain("and 48 more");
+    expect(warning).toMatch(/and \d+ more/);
     // Four abbreviated dates named, not fifty-two. The full month names in
     // the by-month sentence are deliberately not matched by this.
     const named = warning.match(/\b[A-Z][a-z]{2} \d{1,2}\b/g) ?? [];

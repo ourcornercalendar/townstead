@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { generateCalendarPdf } from "./calendar-grid";
+import {
+  EVENT_DESCRIPTION_PT,
+  EVENT_TITLE_PT,
+  lineBudgetForRows,
+} from "@/lib/events/print-priority";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -197,7 +202,7 @@ describe("a month that needs six week-rows", () => {
 });
 
 describe("what a shorter square holds", () => {
-  it("prints five of nine and says the other four were left off", async () => {
+  it("prints what fits and counts the rest", async () => {
     const pdf = await render(
       Array.from({ length: 9 }, (_, index) =>
         event({
@@ -214,14 +219,17 @@ describe("what a shorter square holds", () => {
     // Nothing is dropped silently -- the squeezed row used to cut everything
     // past the third event with no marker at all.
     expect(text).toContain("Event Number 1");
-    // Six lines, one of them given over to the marker: five events print
-    // and the other four are counted.
-    expect(text).toContain("+4 more");
+    // One line of the budget goes to the marker; the rest print and the
+    // remainder are counted.
+    const printed = lineBudgetForRows(6) - 1;
+    expect(text).toContain(`Event Number ${printed}`);
+    expect(text).toContain(`+${9 - printed} more`);
   });
 
-  it("a day holding six events prints all six", async () => {
+  it("a day holding exactly the budget prints all of it", async () => {
+    const budget = lineBudgetForRows(6);
     const pdf = await render(
-      Array.from({ length: 6 }, (_, index) =>
+      Array.from({ length: budget }, (_, index) =>
         event({
           name: `Six Event ${index + 1}`,
           date: day(2027, 0, 24),
@@ -232,11 +240,11 @@ describe("what a shorter square holds", () => {
     const shapes = await pageShapes(pdf, SIX_ROW.month);
     const text = shapes.spans.map((span) => span.text).join(" ");
 
-    for (let index = 1; index <= 6; index += 1) {
+    for (let index = 1; index <= budget; index += 1) {
       expect(text, `Six Event ${index}`).toContain(`Six Event ${index}`);
     }
-    // Six fit exactly, so nothing is counted as left off. This is what
-    // pins the budget at six rather than five.
+    // They fit exactly, so nothing is counted as left off -- which is what
+    // pins the budget at this number rather than one lower.
     expect(text).not.toMatch(/\+\d more/);
   });
 
@@ -295,5 +303,71 @@ describe("months that fit in five rows are untouched", () => {
       expect(text, `Full Budget ${index}`).toContain(`Full Budget ${index}`);
     }
     expect(text).not.toMatch(/\+\d more/);
+  });
+});
+
+describe("how much of a name fits on a line", () => {
+  it("sets the events smaller than the day number, and the description smaller again", async () => {
+    const pdf = await render([
+      event({
+        name: "Elk Grove Chamber Coffee & Commerce - elkgroveca.com",
+        description: "Every second Tuesday",
+        date: day(2027, 0, 25),
+      }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const title = shapes.spans.find((s) => s.text.includes("Elk Grove"))!;
+    const description = shapes.spans.find((s) =>
+      s.text.includes("Every second")
+    )!;
+    const number = dayNumbers(shapes).get(25)!;
+
+    expect(title.size).toBe(EVENT_TITLE_PT);
+    expect(description.size).toBe(EVENT_DESCRIPTION_PT);
+    expect(title.size).toBeLessThan(number.size);
+    expect(description.size).toBeLessThan(title.size);
+  });
+
+  it("fits the kind of name that was being cut off onto two lines", async () => {
+    // The name from Joyce's calendar that prompted this: at the old size it
+    // took three lines of the square and was still truncated.
+    const pdf = await render([
+      event({
+        name: "Elk Grove Chamber Coffee & Commerce - elkgroveca.com",
+        date: day(2027, 0, 25),
+      }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const lines = shapes.spans.filter((s) => s.size === EVENT_TITLE_PT);
+
+    expect(lines).toHaveLength(2);
+    // The whole name reaches the paper, the address included, with no
+    // ellipsis where the end of it should be.
+    const drawn = lines.map((s) => s.text).join("");
+    expect(drawn).toContain("elkgroveca.com");
+    expect(drawn).not.toContain("\u2026");
+    expect(drawn).not.toContain("...");
+  });
+
+  it("keeps a long first line clear of the day number", async () => {
+    // A shorter line of type reaches further across the square, so the
+    // first line of a name can now get as far as the corner the day number
+    // sits in. The clearance is worked out from the number's own size for
+    // exactly this reason.
+    const pdf = await render([
+      event({
+        name: "Elk Grove Chamber Coffee & Commerce - elkgroveca.com",
+        date: day(2027, 0, 25),
+      }),
+    ]);
+    const shapes = await pageShapes(pdf, SIX_ROW.month);
+    const number = dayNumbers(shapes).get(25)!;
+    const first = shapes.spans.find((s) => s.text.includes("Elk Grove"))!;
+
+    // It really does reach under the number's column -- otherwise this
+    // test proves nothing about the clearance.
+    expect(first.right).toBeGreaterThan(number.x);
+    // And it still sits below it.
+    expect(first.y).toBeGreaterThanOrEqual(number.bottom);
   });
 });

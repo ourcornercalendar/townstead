@@ -13,6 +13,12 @@ import {
   inPrintOrder,
   fitToSquare,
   lineBudgetForRows,
+  EVENT_TITLE_PT,
+  EVENT_DESCRIPTION_PT,
+  EVENT_LEADING,
+  DAY_NUMBER_CLEARANCE,
+  DAY_NUMBER_PT,
+  DAY_NUMBER_TOP,
 } from "@/lib/events/print-priority";
 // The month is laid out by a function the on-screen preview also calls, so
 // "preview" genuinely means "what will print" rather than a second opinion.
@@ -157,9 +163,9 @@ const styles = StyleSheet.create({
   },
   dayNumber: {
     position: "absolute",
-    top: 3,
+    top: DAY_NUMBER_TOP,
     right: 5,
-    fontSize: 11,
+    fontSize: DAY_NUMBER_PT,
     fontWeight: "bold",
   },
   // The three bands a square is divided into. Each takes an equal share of the
@@ -189,8 +195,12 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexBasis: "auto",
     justifyContent: "flex-start",
-    // Clear of the day number in the corner.
-    paddingTop: 13,
+    // Clear of the day number in the corner. The figure comes from the
+    // number's own size (see printPriority) rather than being chosen, and
+    // the line budget is worked out from the same one, so the space the
+    // events are given and the space they are assumed to have cannot
+    // disagree.
+    paddingTop: DAY_NUMBER_CLEARANCE,
   },
   slotMiddle: {
     flexGrow: 1,
@@ -221,30 +231,29 @@ const styles = StyleSheet.create({
     marginBottom: 1.5,
   },
   moreNote: {
-    fontSize: 7,
+    fontSize: EVENT_DESCRIPTION_PT,
     fontStyle: "italic",
     color: PALETTE.mutedInk,
   },
   eventTitle: {
-    fontSize: 8,
+    // The size and leading live in printPriority, beside the arithmetic
+    // that works out how many lines a square holds -- change them there and
+    // the budget follows, rather than the two drifting apart.
+    fontSize: EVENT_TITLE_PT,
     fontWeight: "bold",
-    // 1.4, not 1.2. Helvetica's glyph box measures about 1.38 of the font
-    // size, so tighter leading drew each line a point and a half into the
-    // one above it and the words looked bruised.
-    lineHeight: 1.4,
+    lineHeight: EVENT_LEADING,
   },
   eventTitleRegular: {
     // The part of a title marked to print in regular weight. Same size and
     // leading as the title around it -- only the weight changes, or the line
     // would step up and down mid-phrase.
-    fontSize: 8,
-    lineHeight: 1.4,
+    fontSize: EVENT_TITLE_PT,
+    lineHeight: EVENT_LEADING,
     fontWeight: "normal",
   },
   eventDescription: {
-    fontSize: 7.5,
-    // Same reason; at 1.15 this was the worse of the two.
-    lineHeight: 1.4,
+    fontSize: EVENT_DESCRIPTION_PT,
+    lineHeight: EVENT_LEADING,
     // Explicit, because this renders nested inside the name's Text (see
     // EventLines) and would otherwise inherit its bold. The name is bold
     // so the eye finds it first in an inch-wide square.

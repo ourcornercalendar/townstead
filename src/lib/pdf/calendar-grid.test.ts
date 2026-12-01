@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { generateCalendarPdf } from "./calendar-grid";
+import {
+  EVENT_DESCRIPTION_PT,
+  EVENT_TITLE_PT,
+  SQUARE_LINE_BUDGET,
+} from "@/lib/events/print-priority";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -471,8 +476,8 @@ describe("the printed calendar square", () => {
       spans.filter((s) => s.size === size).sort((a, b) => a.y - b.y);
 
     for (const [what, size] of [
-      ["the name", 8],
-      ["the description", 7.5],
+      ["the name", EVENT_TITLE_PT],
+      ["the description", EVENT_DESCRIPTION_PT],
     ] as const) {
       const lines = linesAt(size);
       expect(lines.length, `expected several lines of ${what}`).toBeGreaterThan(1);
@@ -573,8 +578,10 @@ describe("the printed calendar square", () => {
       FIVE_ROW_JANUARY
     );
     const text = (await pdfSpans(pdf)).map((s) => s.text).join(" ");
-    // Seven print, one line is given to saying so.
-    expect(text).toContain("+5 more");
+    // One line of the budget is given over to saying so, and the rest print.
+    const printed = SQUARE_LINE_BUDGET - 1;
+    expect(text).toContain(`+${12 - printed} more`);
+    expect(text).toContain(`Event Number ${printed}`);
   });
 
   it("prints the edition on one line, not stacked in the corner", async () => {

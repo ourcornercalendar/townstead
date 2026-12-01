@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { SquarePreview, type SquareDraft } from "./square-preview";
+import {
+  lineBudgetForRows,
+  SQUARE_LINE_BUDGET,
+} from "@/lib/events/print-priority";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { generateCalendarPdf } from "@/lib/pdf/calendar-grid";
 
@@ -238,8 +242,10 @@ describe("when a day will not all fit", () => {
       )
     );
     const note = screen.getByTestId("square-preview-full");
-    expect(note.textContent).toContain("5 events");
-    expect(note.textContent).toContain("+5 more");
+    // Twelve events against a budget whose last line is the marker.
+    const left = 12 - (SQUARE_LINE_BUDGET - 1);
+    expect(note.textContent).toContain(`${left} events`);
+    expect(note.textContent).toContain(`+${left} more`);
   });
 
   it("stops drawing the events that will not print", () => {
@@ -249,8 +255,8 @@ describe("when a day will not all fit", () => {
         saved({ name: `Event ${i + 1}`, printPriority: i + 1 } as never)
       )
     );
-    // Seven print; the eighth line is given over to the marker.
-    expect(drawn()).toHaveLength(7);
+    // One line of the budget goes to the marker; the rest are drawn.
+    expect(drawn()).toHaveLength(SQUARE_LINE_BUDGET - 1);
   });
 });
 
@@ -260,7 +266,7 @@ describe("a month that runs to six week-rows", () => {
   // than the paper would send Joyce to print with events she never sees.
   const sixRowDraft = { date: SIX_ROW_DAY };
 
-  it("shows six events where a five-row month shows eight", () => {
+  it("shows fewer events than a five-row month does", () => {
     show(
       draft({ priority: 12, ...sixRowDraft }),
       Array.from({ length: 11 }, (_, i) =>
@@ -271,8 +277,9 @@ describe("a month that runs to six week-rows", () => {
         } as never)
       )
     );
-    // Five print; the sixth line is given over to the marker.
-    expect(drawn()).toHaveLength(5);
+    const printed = lineBudgetForRows(6) - 1;
+    expect(printed).toBeLessThan(SQUARE_LINE_BUDGET - 1);
+    expect(drawn()).toHaveLength(printed);
   });
 
   it("counts the ones that will not print", () => {
@@ -287,7 +294,7 @@ describe("a month that runs to six week-rows", () => {
       )
     );
     expect(screen.getByTestId("square-preview-full").textContent).toContain(
-      "+7 more"
+      `+${12 - (lineBudgetForRows(6) - 1)} more`
     );
   });
 });

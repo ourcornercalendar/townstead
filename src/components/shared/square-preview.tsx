@@ -8,6 +8,9 @@ import {
   clampPriority,
   fitToSquare,
   lineBudgetForRows,
+  EVENT_TITLE_PT,
+  EVENT_DESCRIPTION_PT,
+  EVENT_LEADING,
   inPrintOrder,
 } from "@/lib/events/print-priority";
 import { parseEventTitle } from "@/lib/events/title-format";
@@ -259,9 +262,9 @@ export function SquarePreview({
                       will never reach the paper. */}
                   <div
                     style={{
-                      fontSize: pt(8),
+                      fontSize: pt(EVENT_TITLE_PT),
                       fontWeight: 700,
-                      lineHeight: 1.4,
+                      lineHeight: EVENT_LEADING,
                       display: "-webkit-box",
                       WebkitBoxOrient: "vertical",
                       WebkitLineClamp: linesEach,
@@ -287,7 +290,7 @@ export function SquarePreview({
                       <>
                         {"\n"}
                         <span
-                          style={{ fontSize: pt(7.5), fontWeight: 400 }}
+                          style={{ fontSize: pt(EVENT_DESCRIPTION_PT), fontWeight: 400 }}
                         >
                           {event.description}
                         </span>
