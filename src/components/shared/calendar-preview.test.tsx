@@ -1,10 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent, waitFor } from "@testing-library/react";
 import { CalendarPreview } from "./calendar-preview";
-import {
-  lineBudgetForRows,
-  SQUARE_LINE_BUDGET,
-} from "@/lib/events/print-priority";
+import { SQUARE_LINE_BUDGET } from "@/lib/events/print-priority";
+import { lineBudgetForDate } from "@/lib/events/print-month";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -135,14 +133,14 @@ describe("what the preview shows", () => {
     expect(el.querySelector(".text-red-700")).not.toBeNull();
   });
 
-  it("says when a month prints in six rows instead of five", () => {
-    // January 2027 runs to six week-rows, so on paper its squares are
-    // shorter and hold six events rather than eight. Saying so beats a
-    // preview that looks roomier than the paper will be.
+  it("says when a month's end rows print at half height", () => {
+    // January 2027 runs to six weeks, so on paper the first and last rows
+    // are half height. Saying so beats a preview that looks roomier than
+    // the paper will be.
     show([]);
     const note = screen.getByTestId("preview-six-rows-note");
-    expect(note.textContent).toContain("six rows");
-    expect(note.textContent).toContain("six events");
+    expect(note.textContent).toContain("six weeks");
+    expect(note.textContent).toContain("half height");
   });
 
   it("does not warn about a month that fits in five", () => {
@@ -150,18 +148,30 @@ describe("what the preview shows", () => {
     expect(screen.queryByTestId("preview-six-rows-note")).toBeNull();
   });
 
-  it("fits a six-row month's squares to what they really hold", () => {
-    // January 2027 runs to six rows, so its squares hold fewer lines than
-    // February's -- one of them given to the marker.
+  it("fits a part-week square to what it really holds", () => {
+    // January 2027 runs to six weeks, so the 31st sits alone in a last row
+    // drawn at half height and holds far less than a full week's square.
+    const partWeek = lineBudgetForDate(2027, 0, 31);
+    show(
+      Array.from({ length: 12 }, (_, i) =>
+        event({ name: `Event ${i + 1}`, day: 31, printPriority: i + 1 } as never)
+      )
+    );
+    const printed = partWeek - 1;
+    expect(printed).toBeLessThan(SQUARE_LINE_BUDGET - 1);
+    expect(namesIn(31)).toHaveLength(printed);
+    expect(squareFor(31).textContent).toContain(`+${12 - printed} more`);
+  });
+
+  it("a full week in that same month still gets the full square", () => {
+    // The 9th is in a full week of the same six-week month. This is the
+    // whole point of the change: only the part-weeks are short.
     show(
       Array.from({ length: 12 }, (_, i) =>
         event({ name: `Event ${i + 1}`, day: 9, printPriority: i + 1 } as never)
       )
     );
-    const printed = lineBudgetForRows(6) - 1;
-    expect(printed).toBeLessThan(SQUARE_LINE_BUDGET - 1);
-    expect(namesIn(9)).toHaveLength(printed);
-    expect(squareFor(9).textContent).toContain(`+${12 - printed} more`);
+    expect(namesIn(9)).toHaveLength(SQUARE_LINE_BUDGET - 1);
   });
 });
 

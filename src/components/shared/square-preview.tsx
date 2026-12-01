@@ -2,12 +2,15 @@
 
 import { useMemo } from "react";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
-import { buildPrintMonth, type PrintedEvent } from "@/lib/events/print-month";
+import {
+  buildPrintMonth,
+  lineBudgetForDate,
+  type PrintedEvent,
+} from "@/lib/events/print-month";
 import {
   bySlot,
   clampPriority,
   fitToSquare,
-  lineBudgetForRows,
   EVENT_TITLE_PT,
   EVENT_DESCRIPTION_PT,
   EVENT_LEADING,
@@ -137,7 +140,7 @@ export function SquarePreview({
         ? otherEvents.map((e, i) => (i === existing ? asEvent : e))
         : [...otherEvents, asEvent];
 
-    const { cells, needsSixRows } = buildPrintMonth(
+    const { cells } = buildPrintMonth(
       day.getFullYear(),
       day.getMonth(),
       withDraft
@@ -145,13 +148,14 @@ export function SquarePreview({
     const cell = cells.find((c) => c.day === day.getDate());
     const all = inPrintOrder(cell?.events ?? []);
     // The same fitting the printed page does: the square cannot grow, so a
-    // busy day loses its descriptions and then its last events. A month that
-    // runs to six weeks prints in six shorter rows, so its squares hold six
-    // lines rather than eight -- and this preview has to say so, or it
-    // promises room the paper does not have.
+    // busy day loses its descriptions and then its last events. Asked per
+    // DAY, because in a six-week month the first and last rows are
+    // part-weeks drawn at half height -- a square there holds about a third
+    // of what the full weeks hold, and this preview has to say so rather
+    // than promise room the paper does not have.
     const { shown, hidden, linesEach } = fitToSquare(
       all,
-      lineBudgetForRows(needsSixRows ? 6 : 5)
+      lineBudgetForDate(day.getFullYear(), day.getMonth(), day.getDate())
     );
     return {
       events: shown,

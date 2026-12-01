@@ -6,6 +6,7 @@ import {
   EVENT_TITLE_PT,
   SQUARE_LINE_BUDGET,
 } from "@/lib/events/print-priority";
+import { lineBudgetForDate } from "@/lib/events/print-month";
 import type { Doc } from "../../../convex/_generated/dataModel";
 
 /**
@@ -549,8 +550,19 @@ describe("the printed calendar square", () => {
   it("drops descriptions before it drops events", async () => {
     // A busy day keeps every name and loses the descriptions, because the
     // name is the part that has to be on the calendar.
+    //
+    // The number of events is worked out rather than written down: the
+    // descriptions start giving way at the point where there is one line
+    // each, which moves with the type size. Just over half the budget is
+    // that point, and it is still inside the budget, so nothing is
+    // dropped outright and the test stays about descriptions.
+    const budget = lineBudgetForDate(2027, 0, 9);
+    const count = Math.floor(budget / 2) + 1;
+    expect(count).toBeLessThanOrEqual(budget);
+
+    const names = Array.from({ length: count }, (_, i) => i + 1);
     const pdf = await renderJanuary(
-      [1, 2, 3, 4, 5].map((n) =>
+      names.map((n) =>
         event({
           name: `Event Number ${n}`,
           description: "A description that should give way first.",
@@ -560,10 +572,12 @@ describe("the printed calendar square", () => {
       )
     );
     const text = (await pdfSpans(pdf)).map((s) => s.text).join(" ");
-    for (const n of [1, 2, 3, 4, 5]) {
+    for (const n of names) {
       expect(text, `name ${n} should still print`).toContain(`Event Number ${n}`);
     }
     expect(text).not.toContain("should give way first");
+    // Nothing was cut outright, so this really is about descriptions.
+    expect(text).not.toMatch(/\+\d more/);
   });
 
   it("says how many were left off when a day will not fit at all", async () => {

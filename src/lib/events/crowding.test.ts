@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeCrowding, summariseCrowding } from "./crowding";
-import { lineBudgetForRows, SQUARE_LINE_BUDGET } from "./print-priority";
+import { SQUARE_LINE_BUDGET } from "./print-priority";
+import { lineBudgetForDate } from "./print-month";
 import type { RecurringEventLike } from "./recurrence";
 
 const ts = (year: number, month: number, day: number) =>
@@ -142,43 +143,46 @@ describe("days that are already full", () => {
 });
 
 describe("months whose squares hold less", () => {
-  // May 2026 runs to six week-rows, so on paper it prints in six shorter
-  // squares holding fewer lines than a five-row month's. A day there is full
-  // sooner, and the warning has to know that -- otherwise it stays quiet
-  // about exactly the month most likely to overflow.
-  const SIX_ROW_BUDGET = lineBudgetForRows(6);
+  // In a six-week month the first and last rows are part-weeks drawn at
+  // half height. A day in one of them is full far sooner, and the warning
+  // has to know that -- otherwise it stays quiet about exactly the squares
+  // with least room.
+  // May 2026 runs to six weeks: the 1st is alone in the first row and the
+  // 31st alone in the last, both drawn at half height.
+  const SIX_ROW_BUDGET = lineBudgetForDate(2026, 4, 31);
   const manyOn = (count: number, month: number, day: number) =>
     Array.from({ length: count }, () => single(2026, month, day));
 
-  it("a six-row month fills sooner than a five-row one", () => {
-    // May 2026 needs six rows; June 2026 fits in five. The same number of
-    // events fills the May day and not the June one.
+  it("a part-week day fills sooner than a full-week one", () => {
+    // 31 May 2026 is alone in a half-height last row; 12 May is in a full
+    // week of the same month. The same handful of events fills the first
+    // and not the second.
     expect(SIX_ROW_BUDGET).toBeLessThan(SQUARE_LINE_BUDGET);
 
-    const may = summariseCrowding({
+    const lastRow = summariseCrowding({
+      draft: single(2026, 5, 31),
+      existing: manyOn(SIX_ROW_BUDGET, 5, 31),
+      year: 2026,
+    });
+    const fullWeek = summariseCrowding({
       draft: single(2026, 5, 12),
       existing: manyOn(SIX_ROW_BUDGET, 5, 12),
       year: 2026,
     });
-    const june = summariseCrowding({
-      draft: single(2026, 6, 10),
-      existing: manyOn(SIX_ROW_BUDGET, 6, 10),
-      year: 2026,
-    });
 
-    expect(may.crowdedDays.length).toBe(1);
-    expect(june.crowdedDays).toEqual([]);
+    expect(lastRow.crowdedDays.length).toBe(1);
+    expect(fullWeek.crowdedDays).toEqual([]);
   });
 
-  it("one short of the six-row budget fills neither", () => {
+  it("one short of the part-week budget fills neither", () => {
     // The other side of the line, so the test above cannot pass by calling
-    // every May day full.
-    const may = summariseCrowding({
-      draft: single(2026, 5, 12),
-      existing: manyOn(SIX_ROW_BUDGET - 1, 5, 12),
+    // every day in May full.
+    const lastRow = summariseCrowding({
+      draft: single(2026, 5, 31),
+      existing: manyOn(SIX_ROW_BUDGET - 1, 5, 31),
       year: 2026,
     });
-    expect(may.crowdedDays).toEqual([]);
+    expect(lastRow.crowdedDays).toEqual([]);
   });
 
   it("a five-row month takes the full budget before it is full", () => {

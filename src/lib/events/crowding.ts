@@ -10,7 +10,7 @@
  * It answers about ONE YEAR, the year being worked on, because that is what
  * gets printed and what the form shows.
  */
-import { lineBudgetForRows } from "./print-priority";
+import { lineBudgetForDate } from "./print-month";
 import { expandEventOccurrences, type RecurringEventLike } from "./recurrence";
 
 export interface CrowdingSummary {
@@ -77,7 +77,7 @@ export const summariseCrowding = ({
     // full at six while a day in April is not full until eight. Working
     // this out per month is the difference between the warning being right
     // and being right most of the time.
-    .filter((day) => day.existing + 1 > budgetForMonth(day.date, year));
+    .filter((day) => day.existing + 1 > budgetForDay(day.date, year));
 
   return {
     total: unique.length,
@@ -104,17 +104,15 @@ const MONTH_NAMES = [
 ];
 
 /**
- * What one square holds on the month this date falls in.
+ * What this date's own square holds.
  *
- * Five week-rows is the usual case and gives eight lines. A month that runs
- * to six weeks is printed in six shorter rows and gives six.
+ * Per day, not per month: in a six-row month the first and last rows are
+ * part-weeks drawn at half height, so a day there fills far sooner than a
+ * day in one of the full weeks above it.
  */
-const budgetForMonth = (date: number, year: number) => {
-  const month = new Date(date).getMonth();
-  const firstDayOfWeek = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const rows = Math.ceil((firstDayOfWeek + daysInMonth) / 7);
-  return lineBudgetForRows(rows);
+const budgetForDay = (date: number, year: number) => {
+  const day = new Date(date);
+  return lineBudgetForDate(year, day.getMonth(), day.getDate());
 };
 
 /**

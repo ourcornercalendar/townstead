@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { buildPrintMonth, type PrintedEvent } from "@/lib/events/print-month";
+import {
+  buildPrintMonth,
+  lineBudgetForDate,
+  type PrintedEvent,
+} from "@/lib/events/print-month";
 import {
   MAX_PRIORITY,
   MIN_PRIORITY,
@@ -10,7 +14,6 @@ import {
   bySlot,
   clampPriority,
   fitToSquare,
-  lineBudgetForRows,
   inPrintOrder,
 } from "@/lib/events/print-priority";
 import { Button } from "@/components/ui/button";
@@ -79,10 +82,7 @@ export function CalendarPreview({
     () => buildPrintMonth(year, month, events),
     [year, month, events]
   );
-  // What a square on THIS month holds. A month that runs to six weeks is
-  // printed in six shorter rows, so saying "eight" here would promise room
-  // that the paper does not have.
-  const lineBudget = lineBudgetForRows(needsSixRows ? 6 : 5);
+
 
   const step = (by: number) => {
     const d = new Date(year, month + by, 1);
@@ -140,9 +140,10 @@ export function CalendarPreview({
           className="flex items-start gap-2 border-b bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
         >
           <Info className="mt-px size-3.5 shrink-0" />
-          This month runs to six weeks, so on paper it prints in six rows
-          instead of five. The squares are a little shorter and each day
-          shows up to six events rather than eight.
+          This month runs to six weeks, so on paper the first and last rows
+          are drawn at half height -- the way the printed calendar does it.
+          The four full weeks keep their usual square; the day or two at
+          either end hold about a third as much.
         </p>
       )}
 
@@ -164,7 +165,14 @@ export function CalendarPreview({
             day={cell.day}
             events={cell.events}
             canEdit={canEdit}
-            lineBudget={lineBudget}
+            // Per day: in a six-week month the first and last rows are
+            // part-weeks at half height and hold far less than the full
+            // weeks between them.
+            lineBudget={
+              cell.day === null
+                ? 0
+                : lineBudgetForDate(year, month, cell.day)
+            }
             onSetPriority={onSetPriority}
           />
         ))}

@@ -1,6 +1,10 @@
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { expandEventOccurrences } from "./recurrence";
-import { priorityOf } from "./print-priority";
+import {
+  lineBudgetForRow,
+  priorityOf,
+  rowPlanFor,
+} from "./print-priority";
 
 /**
  * One month of the calendar, laid out as the printed page lays it out.
@@ -80,4 +84,35 @@ export function buildPrintMonth(
   while (cells.length % 7 !== 0) cells.push({ day: null, events: [] });
 
   return { cells, needsSixRows: cells.length > 35 };
+}
+
+/** How many week-rows a month is drawn in: five, or six when it runs over. */
+export function rowCountFor(year: number, monthIndex: number): number {
+  const firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  return Math.ceil((firstDayOfWeek + daysInMonth) / 7);
+}
+
+/**
+ * How many lines of event text ONE DAY's printed square holds.
+ *
+ * Not a property of the month: in a six-row month the first and last rows
+ * are part-weeks drawn at half height, so a day in one of them holds about
+ * a third of what a day in a full week holds. Anything that tells Joyce
+ * what will fit -- the previews, the "this day is already full" warning --
+ * has to ask per day, or it promises room the paper does not have on
+ * exactly the two rows where room is shortest.
+ */
+export function lineBudgetForDate(
+  year: number,
+  monthIndex: number,
+  dayOfMonth: number
+): number {
+  const firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
+  const plan = rowPlanFor(rowCountFor(year, monthIndex));
+  const rowIndex = Math.min(
+    plan.length - 1,
+    Math.max(0, Math.floor((firstDayOfWeek + dayOfMonth - 1) / 7))
+  );
+  return lineBudgetForRow(plan[rowIndex], plan);
 }

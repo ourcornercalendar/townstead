@@ -224,24 +224,61 @@ function lineBudgetFor(squareHeight: number): number {
 export const SQUARE_LINE_BUDGET = lineBudgetFor(GRID_HEIGHT / 5);
 
 /**
- * How many week-rows a month is drawn in, and what that leaves each square.
+ * How the week-rows of a month divide the page, and what each leaves a square.
  *
- * Most months need five rows. A month whose days spill into a sixth week
- * gets six, and the page is a fixed height, so those squares are shorter and
- * hold fewer lines.
+ * A FULL WEEK ALWAYS GETS A FULL-HEIGHT SQUARE. A month running into a sixth
+ * week gets six rows, and the two rows that are only part of a week -- the
+ * first and the last -- are drawn at half height. That is how Joyce's printed
+ * calendar sets it, and the arithmetic comes out exactly:
  *
- *     5 rows -> 112.9pt squares
- *     6 rows ->  94.0pt squares
+ *     four full weeks  x 1      = 4
+ *     two part weeks   x 0.5    = 1
+ *                               = 5 units, the same as a five-row month
  *
- * This used to be the other way round: every month was drawn in exactly five
- * rows, and a six-week month had its last two weeks squeezed into one row as
- * two half-height halves. Joyce reported that the fifth week "breaks apart"
- * and its events "float" -- which is exactly what a 56pt square looks like
- * under a 113pt one. Six honest rows cost those months a couple of lines a
- * square; the months that fit in five are untouched.
+ * So a full week is 112.9pt tall whether its month needs five rows or six,
+ * and nothing is taken from the weeks that carry the events.
+ *
+ * In a six-row month the first row always holds one or two days and the last
+ * always holds one or two -- that follows from needing 36 or 37 cells -- so
+ * there are always exactly two half rows and the sum is always 5.
+ *
+ * TWO EARLIER ATTEMPTS, for anyone tempted back to them:
+ *
+ *   - Originally every month was forced into five rows, with weeks 5 AND 6
+ *     squeezed into the last one as two stacked halves. That put a FULL week
+ *     in a 56pt square, which is what Joyce reported as the fifth week
+ *     "breaking apart" with its events "floating".
+ *   - Then six equal rows of 94pt, which fixed the floating but shortened the
+ *     four busy middle weeks to pay for two nearly-empty ones.
  */
-export function lineBudgetForRows(rowCount: number): number {
-  return lineBudgetFor(GRID_HEIGHT / Math.max(1, rowCount));
+export type RowHeight = "full" | "half";
+
+/** Which rows are full weeks and which are the part-weeks at either end. */
+export function rowPlanFor(rowCount: number): RowHeight[] {
+  if (rowCount <= 5) {
+    return Array.from({ length: rowCount }, () => "full" as const);
+  }
+  return Array.from({ length: rowCount }, (_, index) =>
+    index === 0 || index === rowCount - 1 ? ("half" as const) : ("full" as const)
+  );
+}
+
+/** What one row is worth when the page's height is shared out. */
+export const rowGrow = (height: RowHeight): number =>
+  height === "half" ? 0.5 : 1;
+
+/**
+ * How many lines of event text a row of this kind holds.
+ *
+ * A full week holds the same whether its month needs five rows or six; a
+ * part-week row holds about a third of it.
+ */
+export function lineBudgetForRow(
+  height: RowHeight,
+  rowPlan: readonly RowHeight[]
+): number {
+  const units = rowPlan.reduce((total, row) => total + rowGrow(row), 0);
+  return lineBudgetFor((GRID_HEIGHT / units) * rowGrow(height));
 }
 
 /**

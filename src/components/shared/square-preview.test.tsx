@@ -1,10 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { SquarePreview, type SquareDraft } from "./square-preview";
-import {
-  lineBudgetForRows,
-  SQUARE_LINE_BUDGET,
-} from "@/lib/events/print-priority";
+import { SQUARE_LINE_BUDGET } from "@/lib/events/print-priority";
+import { lineBudgetForDate } from "@/lib/events/print-month";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { generateCalendarPdf } from "@/lib/pdf/calendar-grid";
 
@@ -34,8 +32,16 @@ vi.setConfig({ testTimeout: 60_000 });
  * really measuring the smaller budget without saying so.
  */
 const DAY = new Date(2027, 1, 9).getTime();
-/** The same day in January 2027, which runs to six rows. */
-const SIX_ROW_DAY = new Date(2027, 0, 9).getTime();
+/**
+ * 31 January 2027 — the only day in that month's last row.
+ *
+ * January 2027 runs to six weeks, so its first and last rows are
+ * part-weeks drawn at half height. A square there holds about a third of
+ * what a full week's square holds. The 9th would NOT do: it sits in a full
+ * week and gets the full budget like any other.
+ */
+const PART_WEEK_DAY = new Date(2027, 0, 31).getTime();
+const PART_WEEK_BUDGET = lineBudgetForDate(2027, 0, 31);
 
 let seq = 0;
 function saved(e: Partial<Doc<"events">> & { name: string }): Doc<"events"> {
@@ -275,24 +281,26 @@ describe("when a day will not all fit", () => {
   });
 });
 
-describe("a month that runs to six week-rows", () => {
-  // Those months print in six shorter rows, so a square holds six lines
-  // instead of eight. The preview has to say so: one that looked roomier
-  // than the paper would send Joyce to print with events she never sees.
-  const sixRowDraft = { date: SIX_ROW_DAY };
+describe("a part-week row, drawn at half height", () => {
+  // In a six-week month the first and last rows hold only a day or two and
+  // are drawn at half height, as Joyce's printed calendar does. A square
+  // there holds far less, and the preview has to say so -- one that looked
+  // roomier than the paper would send her to print with events she never
+  // sees.
+  const sixRowDraft = { date: PART_WEEK_DAY };
 
-  it("shows fewer events than a five-row month does", () => {
+  it("shows fewer events than a full week does", () => {
     show(
       draft({ priority: 12, ...sixRowDraft }),
       Array.from({ length: 11 }, (_, i) =>
         saved({
           name: `Event ${i + 1}`,
-          date: SIX_ROW_DAY,
+          date: PART_WEEK_DAY,
           printPriority: i + 1,
         } as never)
       )
     );
-    const printed = lineBudgetForRows(6) - 1;
+    const printed = PART_WEEK_BUDGET - 1;
     expect(printed).toBeLessThan(SQUARE_LINE_BUDGET - 1);
     expect(drawn()).toHaveLength(printed);
   });
@@ -303,13 +311,13 @@ describe("a month that runs to six week-rows", () => {
       Array.from({ length: 11 }, (_, i) =>
         saved({
           name: `Event ${i + 1}`,
-          date: SIX_ROW_DAY,
+          date: PART_WEEK_DAY,
           printPriority: i + 1,
         } as never)
       )
     );
     expect(screen.getByTestId("square-preview-full").textContent).toContain(
-      `+${12 - (lineBudgetForRows(6) - 1)} more`
+      `+${12 - (PART_WEEK_BUDGET - 1)} more`
     );
   });
 });

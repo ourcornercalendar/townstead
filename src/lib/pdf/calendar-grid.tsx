@@ -12,7 +12,9 @@ import {
   bySlot,
   inPrintOrder,
   fitToSquare,
-  lineBudgetForRows,
+  lineBudgetForRow,
+  rowGrow,
+  rowPlanFor,
   EVENT_TITLE_PT,
   EVENT_DESCRIPTION_PT,
   EVENT_LEADING,
@@ -433,24 +435,16 @@ function MonthPage({
   events: Doc<"events">[];
 }) {
   const { cells, needsSixRows } = buildPrintMonth(year, monthIndex, events);
-  // A month that spills into a sixth week is drawn in six rows, not five.
-  //
-  // It used to be five always, with the last two weeks squeezed into one row
-  // as two half-height halves. That is what Joyce saw as the fifth week
-  // "breaking apart" with its events "floating": a 56pt square sitting under
-  // a 113pt one, its day number and its first event on the same line.
-  //
-  // The rows divide the page by count on their own (see weekRow's flexBasis),
-  // so six of them simply come out shorter -- 94pt instead of 113pt. What
-  // that leaves each square is worked out in lineBudgetForRows rather than
-  // assumed, so a day on one of these months loses its descriptions one
-  // event sooner and still never prints over the week below.
+  // A month running into a sixth week gets six rows, and the two part-week
+  // rows at either end are drawn at half height -- which is how Joyce's own
+  // printed calendar sets it. See rowPlanFor: a full week keeps its full
+  // 112.9pt square whether its month needs five rows or six, because four
+  // full rows and two half ones come to the same five units.
   const rowCount = needsSixRows ? 6 : 5;
-  const lineBudget = lineBudgetForRows(rowCount);
-  const rows: CalendarDayCell[][] = [];
-  for (let r = 0; r < rowCount; r++) {
-    rows.push(cells.slice(r * 7, r * 7 + 7));
-  }
+  const rowPlan = rowPlanFor(rowCount);
+  const rows: CalendarDayCell[][] = rowPlan.map((_, r) =>
+    cells.slice(r * 7, r * 7 + 7)
+  );
 
   return (
     <Page size="LETTER" orientation="landscape" style={styles.page}>
@@ -477,13 +471,16 @@ function MonthPage({
           ))}
         </View>
         {rows.map((row, rIdx) => (
-          <View key={rIdx} style={styles.weekRow}>
+          <View
+            key={rIdx}
+            style={[styles.weekRow, { flexGrow: rowGrow(rowPlan[rIdx]) }]}
+          >
             {row.map((cell, cIdx) => (
               <DayCell
                 key={cIdx}
                 cell={cell}
                 isLast={cIdx === 6}
-                lineBudget={lineBudget}
+                lineBudget={lineBudgetForRow(rowPlan[rIdx], rowPlan)}
               />
             ))}
           </View>
