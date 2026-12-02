@@ -554,8 +554,15 @@ describe("how much of a name fits on a line", () => {
       }),
     ]);
     const shapes = await pageShapes(pdf, SIX_ROW.month);
-    const name = shapes.spans.find((s) => s.text.includes("Business Mixer"))!;
+    // Matched on one word, not a phrase: how much of the name lands on a
+    // line moves with the type size, and a two-word matcher broke the
+    // moment the title went from 6pt to 6.5pt and "Business Mixer" was
+    // split across two lines. What is being tested is weight and size, not
+    // where the line happens to break.
+    const name = shapes.spans.find((s) => s.text.includes("Mixer"))!;
     const address = shapes.spans.find((s) => s.text.includes("elkgroveca"))!;
+    expect(name, "the name").toBeDefined();
+    expect(address, "the address").toBeDefined();
 
     expect(name.bold).toBe(true);
     expect(address.bold).toBe(false);

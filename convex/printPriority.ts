@@ -186,15 +186,22 @@ export const DAY_NUMBER_CLEARANCE = Math.ceil(
  * Joyce asked for them smaller so longer names fit. An event called "Elk
  * Grove Chamber Coffee & Commerce - elkgroveca.com" was taking three lines
  * of an eight-line square at the original 8pt and still being cut off. It
- * went to 7pt, then to 6pt, which is about what the printed calendar she
- * works from sets its listings at.
+ * went to 7pt, then to 6pt, and back up to 6.5pt once a page had been
+ * rendered and looked at. The description stayed at 5.5pt, so the address
+ * after the dash is still set a little under the name it belongs to.
  *
  * THIS IS ABOUT THE FLOOR. 6pt Helvetica is small but holds up in print;
  * much below it the calendar stops being readable on a wall at arm's
  * length, which is what it is for. If it is ever asked to go smaller again,
  * print a page and look at it on paper before agreeing.
+ *
+ * The title size is also the LINE HEIGHT for everything in a square, so
+ * raising it lowers what a square holds: ten lines at 6pt, nine at 6.5pt.
+ * Nothing needs changing for that -- the budget below is worked out from
+ * this number, and the PDF, both previews and the crowding warning all read
+ * it from here.
  */
-export const EVENT_TITLE_PT = 6;
+export const EVENT_TITLE_PT = 6.5;
 export const EVENT_DESCRIPTION_PT = 5.5;
 
 /**
