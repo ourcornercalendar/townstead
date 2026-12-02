@@ -154,38 +154,28 @@ const rowHeights = (shapes: PageShapes) => {
 };
 
 describe("a month that needs six week-rows", () => {
-  it("is drawn in six rows: four full weeks and a part-week at each end", async () => {
-    // Joyce's own printed calendar does this. The two rows that hold only
-    // a day or two are half height; the four full weeks keep their full
-    // square. Four full plus two halves is five units -- the same total as
-    // a five-row month -- so a full week is the same size either way.
+  it("is drawn in five equal rows, like every other month", async () => {
+    // Measured off Joyce's printed August 2026 (Saturday column, which
+    // avoids the fold): day numbers 1, 8, 15, 22, 29 at y 1022, 1213,
+    // 1405, 1606, 1819 -- five rows, all the same height. A six-week month
+    // does NOT get a sixth row.
     const pdf = await render([]);
     const shapes = await pageShapes(pdf, SIX_ROW.month);
     const heights = rowHeights(shapes);
 
-    expect(heights).toHaveLength(5);
-    const [first, ...rest] = heights;
-    const last = 612 - shapes.rules[shapes.rules.length - 1];
-    const middle = rest.slice(0, 3);
-
-    // The four full weeks are equal.
-    for (const height of middle) {
-      expect(Math.abs(height - middle[0])).toBeLessThan(0.5);
+    expect(heights).toHaveLength(4);
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0])).toBeLessThan(0.5);
     }
-    // The first and last rows are half of one.
-    expect(first).toBeCloseTo(middle[0] / 2, 0);
-    expect(last).toBeCloseTo(middle[0] / 2, 0);
   });
 
-  it("a full week is the same height whether its month needs five rows or six", async () => {
-    // This is what the change is for. The previous attempt shortened every
-    // row of a six-week month to 94pt, taking room from the four busy weeks
-    // to pay for two nearly empty ones.
+  it("its rows are the same height as a five-week month's", async () => {
+    // The grid is identical on every page of the calendar.
     const pdf = await render([]);
     const six = rowHeights(await pageShapes(pdf, SIX_ROW.month));
     const five = rowHeights(await pageShapes(pdf, FIVE_ROW.month));
 
-    expect(six[1]).toBeCloseTo(five[0], 0);
+    expect(six[0]).toBeCloseTo(five[0], 0);
   });
 
   it("gives every week its own full-width row", async () => {
@@ -210,8 +200,8 @@ describe("a month that needs six week-rows", () => {
     const lastRule = shapes.rules[shapes.rules.length - 1];
     const heights = rowHeights(shapes);
 
-    // Letter landscape is 612pt tall, and the final row is a half one.
-    expect(612 - lastRule).toBeCloseTo(heights[1] / 2, 0);
+    // Letter landscape is 612pt tall, and the final row is a full one.
+    expect(612 - lastRule).toBeCloseTo(heights[0], 0);
   });
 
   it("an event's text never runs into the day number", async () => {
@@ -242,11 +232,119 @@ describe("a month that needs six week-rows", () => {
   });
 });
 
+describe("the two dates stacked in one square", () => {
+  // August 2026, the month on Joyce's printed page: the 30th sits under
+  // the 23rd and the 31st under the 24th, while the 25th to the 29th are
+  // full boxes beside them.
+  const AUG = { year: 2026, month: 7 };
+  const augustPdf = () =>
+    generateCalendarPdf({
+      year: AUG.year,
+      events: [],
+      editionLabel: "Elk Grove",
+      calendarEditionId: null,
+    });
+
+  it("puts the overflow days under the right dates, in the right columns", async () => {
+    const shapes = await pageShapes(await augustPdf(), AUG.month);
+    const numbers = dayNumbers(shapes);
+
+    // 30 under 23, 31 under 24, same columns.
+    for (const [above, below] of [
+      [23, 30],
+      [24, 31],
+    ] as const) {
+      expect(numbers.get(below)!.x).toBeCloseTo(numbers.get(above)!.x, 0);
+      expect(numbers.get(below)!.y).toBeGreaterThan(numbers.get(above)!.y);
+    }
+  });
+
+  it("leaves the columns with nothing beneath them as whole boxes", async () => {
+    // THE FAULT THIS IS ABOUT. These five used to be drawn as half cells
+    // with an empty half underneath, so their events sat in the top half
+    // with a gap below -- the fifth week "breaking apart" and its events
+    // "floating" that Joyce reported.
+    const shapes = await pageShapes(await augustPdf(), AUG.month);
+    const numbers = dayNumbers(shapes);
+
+    // The 25th-29th share a baseline with the 23rd and 24th: one row.
+    for (const day of [25, 26, 27, 28, 29]) {
+      expect(numbers.get(day)!.y, `day ${day}`).toBeCloseTo(
+        numbers.get(23)!.y,
+        0
+      );
+    }
+
+    // And nothing is drawn level with the 30th in those columns, which is
+    // what an empty lower half would leave room for.
+    const bottomRowY = numbers.get(30)!.y;
+    for (const day of [25, 26, 27, 28, 29]) {
+      expect(numbers.get(day)!.y, `day ${day}`).toBeLessThan(bottomRowY);
+    }
+  });
+
+  it("a column with nothing beneath it holds a WHOLE box of events", async () => {
+    // The position tests above cannot see this: a half cell and a whole
+    // box both put their day number at the top. What separates them is how
+    // much they hold. The 25th has no 6th-week date beneath it, so it must
+    // take a full square's worth -- under the old code it was a half cell
+    // and would trim at three lines.
+    const whole = lineBudgetForDate(2026, 7, 25);
+    const events = Array.from({ length: whole }, (_, index) => ({
+      _id: `whole_${index}`,
+      _creationTime: 0,
+      orgId: "org_1",
+      scheduleType: "SINGLE_DAY",
+      isDeleted: false,
+      name: `Whole Box ${index + 1}`,
+      date: day(2026, 7, 25),
+      startsOn: day(2026, 7, 25),
+      printPriority: index + 1,
+    })) as unknown as Doc<"events">[];
+
+    const pdf = await generateCalendarPdf({
+      year: 2026,
+      events,
+      editionLabel: "Elk Grove",
+      calendarEditionId: null,
+    });
+    const shapes = await pageShapes(pdf, AUG.month);
+    const text = shapes.spans.map((span) => span.text).join(" ");
+
+    for (let index = 1; index <= whole; index += 1) {
+      expect(text, `Whole Box ${index}`).toContain(`Whole Box ${index}`);
+    }
+    expect(text).not.toMatch(/\+\d more/);
+  });
+
+  it("a whole box holds more than a stacked half", async () => {
+    // The 25th is a full box; the 23rd is the top half of a stacked one.
+    expect(lineBudgetForDate(2026, 7, 25)).toBeGreaterThan(
+      lineBudgetForDate(2026, 7, 23)
+    );
+    expect(lineBudgetForDate(2026, 7, 23)).toBe(lineBudgetForDate(2026, 7, 30));
+    // And a day in an ordinary week is a whole box too.
+    expect(lineBudgetForDate(2026, 7, 12)).toBe(lineBudgetForDate(2026, 7, 25));
+  });
+
+  it("a five-week month stacks nothing", async () => {
+    for (const day of [1, 15, 28, 30]) {
+      expect(lineBudgetForDate(2027, 1, 1)).toBe(
+        lineBudgetForDate(2027, 1, Math.min(day, 28))
+      );
+    }
+  });
+});
+
 describe("what each kind of square holds", () => {
   const PART_WEEK = lineBudgetForDate(2027, 0, 31);
 
   it("a part-week square holds less than a full week's", () => {
-    expect(PART_WEEK).toBeLessThan(lineBudgetForDate(2027, 0, 24));
+    // The 17th is in one of the three full weeks; the 24th is NOT -- it is
+    // the second-to-last row, which is short even though it is a complete
+    // week. That is the part people get wrong.
+    expect(PART_WEEK).toBeLessThan(lineBudgetForDate(2027, 0, 17));
+    expect(lineBudgetForDate(2027, 0, 24)).toBe(PART_WEEK);
   });
 
   it("prints what fits on the last row and counts the rest", async () => {
@@ -270,12 +368,12 @@ describe("what each kind of square holds", () => {
   });
 
   it("a full week in the same month still holds the full budget", async () => {
-    const budget = lineBudgetForDate(2027, 0, 24);
+    const budget = lineBudgetForDate(2027, 0, 17);
     const pdf = await render(
       Array.from({ length: budget }, (_, index) =>
         event({
           name: `Full Week ${index + 1}`,
-          date: day(2027, 0, 24),
+          date: day(2027, 0, 17),
           printPriority: index + 1,
         })
       )
@@ -291,17 +389,17 @@ describe("what each kind of square holds", () => {
 
   it("nothing is drawn over the row below it", async () => {
     const pdf = await render(
-      Array.from({ length: 9 }, (_, index) =>
+      Array.from({ length: 12 }, (_, index) =>
         event({
           name: `Crowded ${index + 1}`,
           description: "with a description as well",
-          date: day(2027, 0, 24),
+          date: day(2027, 0, 17),
           printPriority: index + 1,
         })
       )
     );
     const shapes = await pageShapes(pdf, SIX_ROW.month);
-    const nextRow = dayNumbers(shapes).get(31)!;
+    const nextRow = dayNumbers(shapes).get(24)!;
 
     for (const span of shapes.spans.filter((s) => s.text.includes("Crowded"))) {
       expect(span.bottom, span.text).toBeLessThan(nextRow.y);
@@ -316,12 +414,12 @@ describe("months that fit in five rows are untouched", () => {
     expect(rowHeights(shapes)).toHaveLength(4);
   });
 
-  it("its squares match a six-row month's full weeks", async () => {
+  it("all five of its rows are equal", async () => {
     const pdf = await render([]);
-    const five = rowHeights(await pageShapes(pdf, FIVE_ROW.month))[0];
-    const sixFullWeek = rowHeights(await pageShapes(pdf, SIX_ROW.month))[1];
-
-    expect(five).toBeCloseTo(sixFullWeek, 0);
+    const heights = rowHeights(await pageShapes(pdf, FIVE_ROW.month));
+    for (const height of heights) {
+      expect(Math.abs(height - heights[0])).toBeLessThan(0.5);
+    }
   });
 
   it("still holds the full budget of events on one day", async () => {

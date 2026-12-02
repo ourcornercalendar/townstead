@@ -140,10 +140,9 @@ export function CalendarPreview({
           className="flex items-start gap-2 border-b bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"
         >
           <Info className="mt-px size-3.5 shrink-0" />
-          This month runs to six weeks, so on paper the first and last rows
-          are drawn at half height -- the way the printed calendar does it.
-          The four full weeks keep their usual square; the day or two at
-          either end hold about a third as much.
+          This month runs past five weeks, so on paper the last few days
+          are stacked into the bottom row: the 30th sits under the 23rd and
+          so on, each in half a square. Every other square is full size.
         </p>
       )}
 

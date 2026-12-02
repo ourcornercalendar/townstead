@@ -133,14 +133,14 @@ describe("what the preview shows", () => {
     expect(el.querySelector(".text-red-700")).not.toBeNull();
   });
 
-  it("says when a month's end rows print at half height", () => {
+  it("says when a month's last days are stacked on paper", () => {
     // January 2027 runs to six weeks, so on paper the first and last rows
     // are half height. Saying so beats a preview that looks roomier than
     // the paper will be.
     show([]);
     const note = screen.getByTestId("preview-six-rows-note");
-    expect(note.textContent).toContain("six weeks");
-    expect(note.textContent).toContain("half height");
+    expect(note.textContent).toContain("five weeks");
+    expect(note.textContent).toContain("stacked");
   });
 
   it("does not warn about a month that fits in five", () => {
@@ -163,15 +163,18 @@ describe("what the preview shows", () => {
     expect(squareFor(31).textContent).toContain(`+${12 - printed} more`);
   });
 
-  it("a full week in that same month still gets the full square", () => {
-    // The 9th is in a full week of the same six-week month. This is the
-    // whole point of the change: only the part-weeks are short.
+  it("a full week in that same month gets a full square", () => {
+    // The 9th is in one of the three full weeks of this six-week month,
+    // which are taller than a five-row month's rows -- so this holds more
+    // than SQUARE_LINE_BUDGET, not less.
+    const fullWeek = lineBudgetForDate(2027, 0, 9);
+    expect(fullWeek).toBeGreaterThan(lineBudgetForDate(2027, 0, 31));
     show(
       Array.from({ length: 12 }, (_, i) =>
         event({ name: `Event ${i + 1}`, day: 9, printPriority: i + 1 } as never)
       )
     );
-    expect(namesIn(9)).toHaveLength(SQUARE_LINE_BUDGET - 1);
+    expect(namesIn(9)).toHaveLength(fullWeek - 1);
   });
 });
 

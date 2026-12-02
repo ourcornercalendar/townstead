@@ -1,9 +1,9 @@
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { expandEventOccurrences } from "./recurrence";
 import {
-  lineBudgetForRow,
+  isStackedDay,
+  lineBudgetForCell,
   priorityOf,
-  rowPlanFor,
 } from "./print-priority";
 
 /**
@@ -86,33 +86,39 @@ export function buildPrintMonth(
   return { cells, needsSixRows: cells.length > 35 };
 }
 
-/** How many week-rows a month is drawn in: five, or six when it runs over. */
-export function rowCountFor(year: number, monthIndex: number): number {
-  const firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  return Math.ceil((firstDayOfWeek + daysInMonth) / 7);
+/**
+ * Whether this day is drawn in a half-height cell.
+ *
+ * True only in a six-week month, and only for the days stacked into the
+ * last row -- the overflow days themselves and the fifth-week days directly
+ * above them. See isStackedDay.
+ */
+export function isDayStacked(
+  year: number,
+  monthIndex: number,
+  dayOfMonth: number
+): boolean {
+  return isStackedDay(
+    new Date(year, monthIndex, 1).getDay(),
+    new Date(year, monthIndex + 1, 0).getDate(),
+    dayOfMonth
+  );
 }
 
 /**
  * How many lines of event text ONE DAY's printed square holds.
  *
- * Not a property of the month: in a six-row month the first and last rows
- * are part-weeks drawn at half height, so a day in one of them holds about
- * a third of what a day in a full week holds. Anything that tells Joyce
- * what will fit -- the previews, the "this day is already full" warning --
- * has to ask per day, or it promises room the paper does not have on
- * exactly the two rows where room is shortest.
+ * Not a property of the month: the handful of days stacked into the last
+ * row of a six-week month sit in half-height cells and hold about a third
+ * of what every other square holds. Anything that tells Joyce what will
+ * fit -- the previews, the "this day is already full" warning -- has to ask
+ * per day, or it promises room the paper does not have on exactly the
+ * squares where room is shortest.
  */
 export function lineBudgetForDate(
   year: number,
   monthIndex: number,
   dayOfMonth: number
 ): number {
-  const firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
-  const plan = rowPlanFor(rowCountFor(year, monthIndex));
-  const rowIndex = Math.min(
-    plan.length - 1,
-    Math.max(0, Math.floor((firstDayOfWeek + dayOfMonth - 1) / 7))
-  );
-  return lineBudgetForRow(plan[rowIndex], plan);
+  return lineBudgetForCell(isDayStacked(year, monthIndex, dayOfMonth));
 }

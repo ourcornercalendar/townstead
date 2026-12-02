@@ -12,9 +12,7 @@ import {
   bySlot,
   inPrintOrder,
   fitToSquare,
-  lineBudgetForRow,
-  rowGrow,
-  rowPlanFor,
+  lineBudgetForCell,
   EVENT_TITLE_PT,
   EVENT_DESCRIPTION_PT,
   EVENT_LEADING,
@@ -162,6 +160,27 @@ const styles = StyleSheet.create({
   },
   dayCellLast: {
     borderRightWidth: 0,
+  },
+  // A square inside a stacked cell: the stack draws the outer borders.
+  dayCellBare: {
+    borderRightWidth: 0,
+  },
+  // The column of the last row that carries two dates.
+  stackedCell: {
+    flex: 1,
+    borderRightWidth: 0.5,
+    borderRightColor: PALETTE.border,
+    flexDirection: "column",
+    padding: 0,
+  },
+  stackedHalf: {
+    flex: 1,
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  stackedHalfTop: {
+    borderBottomWidth: 0.5,
+    borderBottomColor: PALETTE.border,
   },
   dayNumber: {
     position: "absolute",
@@ -362,11 +381,14 @@ function DayCell({
   cell,
   isLast,
   lineBudget,
+  bare = false,
 }: {
   cell: CalendarDayCell;
   isLast: boolean;
-  /** How many lines this month's squares hold. Six-row months hold fewer. */
+  /** How many lines this square holds. A stacked half holds far fewer. */
   lineBudget: number;
+  /** Inside a stacked cell: the surrounding box draws the borders. */
+  bare?: boolean;
 }) {
   // What will fit, before anything is positioned. The square cannot grow —
   // it is a printed grid — so a day with more on it than fits loses its
@@ -381,7 +403,13 @@ function DayCell({
   const slots = bySlot(shown);
 
   return (
-    <View style={[styles.dayCell, isLast ? styles.dayCellLast : {}]}>
+    <View
+      style={[
+        styles.dayCell,
+        isLast ? styles.dayCellLast : {},
+        bare ? styles.dayCellBare : {},
+      ]}
+    >
       {cell.day !== null && (
         <>
           <Text style={styles.dayNumber}>{cell.day}</Text>
@@ -423,6 +451,49 @@ function DayCell({
 }
 
 
+/**
+ * Two dates stacked in one square, each in half of it.
+ *
+ * Used only for the columns of the last row that carry a sixth-week date:
+ * the 23rd with the 30th beneath it, the 24th with the 31st. Every other
+ * column of that row is an ordinary full-height DayCell.
+ *
+ * Each half is a square in its own right -- its own day number in the
+ * corner, its own slots, its own "+N more" when it is trimmed. The old
+ * version of this dropped everything past the third event with no marker
+ * at all.
+ */
+function StackedDayCell({
+  top,
+  bottom,
+  isLast,
+}: {
+  top: CalendarDayCell;
+  bottom: CalendarDayCell;
+  isLast: boolean;
+}) {
+  return (
+    <View style={[styles.stackedCell, isLast ? styles.dayCellLast : {}]}>
+      <View style={[styles.stackedHalf, styles.stackedHalfTop]}>
+        <DayCell
+          cell={top}
+          isLast
+          lineBudget={lineBudgetForCell(true)}
+          bare
+        />
+      </View>
+      <View style={styles.stackedHalf}>
+        <DayCell
+          cell={bottom}
+          isLast
+          lineBudget={lineBudgetForCell(true)}
+          bare
+        />
+      </View>
+    </View>
+  );
+}
+
 function MonthPage({
   year,
   monthIndex,
@@ -435,16 +506,23 @@ function MonthPage({
   events: Doc<"events">[];
 }) {
   const { cells, needsSixRows } = buildPrintMonth(year, monthIndex, events);
-  // A month running into a sixth week gets six rows, and the two part-week
-  // rows at either end are drawn at half height -- which is how Joyce's own
-  // printed calendar sets it. See rowPlanFor: a full week keeps its full
-  // 112.9pt square whether its month needs five rows or six, because four
-  // full rows and two half ones come to the same five units.
-  const rowCount = needsSixRows ? 6 : 5;
-  const rowPlan = rowPlanFor(rowCount);
-  const rows: CalendarDayCell[][] = rowPlan.map((_, r) =>
+  // ALWAYS FIVE ROWS, on every page of the calendar.
+  //
+  // A month running into a sixth week does not get a sixth row. Its two or
+  // three leftover days are stacked inside the LAST row, in their own
+  // columns only -- so in August 2026 the 30th sits under the 23rd and the
+  // 31st under the 24th, while the 25th to the 29th are full boxes beside
+  // them. That is what Joyce's printed calendar does; see isStackedDay.
+  const rows: CalendarDayCell[][] = Array.from({ length: 5 }, (_, r) =>
     cells.slice(r * 7, r * 7 + 7)
   );
+  // The seven cells of the sixth week, which are stacked under the fifth.
+  const overflow = needsSixRows
+    ? cells.slice(35, 42)
+    : (Array.from({ length: 7 }, () => ({
+        day: null,
+        events: [],
+      })) as CalendarDayCell[]);
 
   return (
     <Page size="LETTER" orientation="landscape" style={styles.page}>
@@ -471,18 +549,29 @@ function MonthPage({
           ))}
         </View>
         {rows.map((row, rIdx) => (
-          <View
-            key={rIdx}
-            style={[styles.weekRow, { flexGrow: rowGrow(rowPlan[rIdx]) }]}
-          >
-            {row.map((cell, cIdx) => (
-              <DayCell
-                key={cIdx}
-                cell={cell}
-                isLast={cIdx === 6}
-                lineBudget={lineBudgetForRow(rowPlan[rIdx], rowPlan)}
-              />
-            ))}
+          <View key={rIdx} style={styles.weekRow}>
+            {row.map((cell, cIdx) => {
+              const below = rIdx === 4 ? overflow[cIdx] : undefined;
+              // Split only where there really is a second date. A column
+              // with nothing beneath it is ONE full-height box -- drawing
+              // it as a half cell with an empty half below is the fault
+              // Joyce saw as the fifth week's events "floating".
+              return below && below.day !== null ? (
+                <StackedDayCell
+                  key={cIdx}
+                  top={cell}
+                  bottom={below}
+                  isLast={cIdx === 6}
+                />
+              ) : (
+                <DayCell
+                  key={cIdx}
+                  cell={cell}
+                  isLast={cIdx === 6}
+                  lineBudget={lineBudgetForCell(false)}
+                />
+              );
+            })}
           </View>
         ))}
       </View>

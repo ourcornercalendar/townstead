@@ -224,61 +224,58 @@ function lineBudgetFor(squareHeight: number): number {
 export const SQUARE_LINE_BUDGET = lineBudgetFor(GRID_HEIGHT / 5);
 
 /**
- * How the week-rows of a month divide the page, and what each leaves a square.
+ * THE LAST ROW OF A SIX-WEEK MONTH.
  *
- * A FULL WEEK ALWAYS GETS A FULL-HEIGHT SQUARE. A month running into a sixth
- * week gets six rows, and the two rows that are only part of a week -- the
- * first and the last -- are drawn at half height. That is how Joyce's printed
- * calendar sets it, and the arithmetic comes out exactly:
+ * The grid is ALWAYS five rows of equal height, on every page of the
+ * calendar. A month whose days run into a sixth week does not get a sixth
+ * row: the two or three days left over are stacked INSIDE the last row, in
+ * their own columns only.
  *
- *     four full weeks  x 1      = 4
- *     two part weeks   x 0.5    = 1
- *                               = 5 units, the same as a five-row month
+ * August 2026 on Joyce's printed calendar:
  *
- * So a full week is 112.9pt tall whether its month needs five rows or six,
- * and nothing is taken from the weeks that carry the events.
+ *     Sun    Mon    Tue  Wed  Thu  Fri  Sat
+ *     +----+ +----+ +--+ +--+ +--+ +--+ +--+
+ *     | 23 | | 24 | |25| |26| |27| |28| |29|   <- 25-29 are FULL boxes
+ *     +----+ +----+ |  | |  | |  | |  | |  |
+ *     | 30 | | 31 | |  | |  | |  | |  | |  |
+ *     +----+ +----+ +--+ +--+ +--+ +--+ +--+
  *
- * In a six-row month the first row always holds one or two days and the last
- * always holds one or two -- that follows from needing 36 or 37 cells -- so
- * there are always exactly two half rows and the sum is always 5.
+ * Only the columns that actually hold a second date are split. A column
+ * with nothing in the sixth week is one full-height box.
  *
- * TWO EARLIER ATTEMPTS, for anyone tempted back to them:
+ * MEASURED, not inferred. Saturday column of her August page, which avoids
+ * the fold down the middle: day numbers 1, 8, 15, 22, 29 at y = 1022, 1213,
+ * 1405, 1606, 1819 -- rows of 191, 192, 201, 213 (the slight growth is
+ * perspective). Five rows, all the same height.
  *
- *   - Originally every month was forced into five rows, with weeks 5 AND 6
- *     squeezed into the last one as two stacked halves. That put a FULL week
- *     in a 56pt square, which is what Joyce reported as the fifth week
- *     "breaking apart" with its events "floating".
- *   - Then six equal rows of 94pt, which fixed the floating but shortened the
- *     four busy middle weeks to pay for two nearly-empty ones.
+ * WHAT WENT WRONG BEFORE. This was the original design, and it had one
+ * fault: a column with no sixth-week date was still drawn as a half cell
+ * with an empty half beneath it. So the 25th to the 29th sat in the top
+ * half of their boxes with a gap underneath, which is what Joyce reported
+ * as the fifth week "breaking apart" and its events "floating". Three
+ * attempts at re-laying-out the whole grid followed, all of them wrong,
+ * because the actual fault was one empty half-cell.
  */
-export type RowHeight = "full" | "half";
 
-/** Which rows are full weeks and which are the part-weeks at either end. */
-export function rowPlanFor(rowCount: number): RowHeight[] {
-  if (rowCount <= 5) {
-    return Array.from({ length: rowCount }, () => "full" as const);
-  }
-  return Array.from({ length: rowCount }, (_, index) =>
-    index === 0 || index === rowCount - 1 ? ("half" as const) : ("full" as const)
-  );
+/** Whether a given day is drawn in a half-height cell. */
+export function isStackedDay(
+  firstDayOfWeek: number,
+  daysInMonth: number,
+  dayOfMonth: number
+): boolean {
+  const lastIndex = firstDayOfWeek + daysInMonth - 1;
+  if (lastIndex < 35) return false; // five weeks: nothing is stacked
+  const index = firstDayOfWeek + dayOfMonth - 1;
+  const week = Math.floor(index / 7);
+  if (week === 5) return true; // the overflow days themselves
+  // A fifth-week day is halved only if the column beneath it is occupied.
+  return week === 4 && index + 7 <= lastIndex;
 }
 
-/** What one row is worth when the page's height is shared out. */
-export const rowGrow = (height: RowHeight): number =>
-  height === "half" ? 0.5 : 1;
-
-/**
- * How many lines of event text a row of this kind holds.
- *
- * A full week holds the same whether its month needs five rows or six; a
- * part-week row holds about a third of it.
- */
-export function lineBudgetForRow(
-  height: RowHeight,
-  rowPlan: readonly RowHeight[]
-): number {
-  const units = rowPlan.reduce((total, row) => total + rowGrow(row), 0);
-  return lineBudgetFor((GRID_HEIGHT / units) * rowGrow(height));
+/** What one square holds: a full-height cell, or one half of a split one. */
+export function lineBudgetForCell(stacked: boolean): number {
+  const row = GRID_HEIGHT / 5;
+  return lineBudgetFor(stacked ? row / 2 : row);
 }
 
 /**
