@@ -69,7 +69,10 @@ type Span = {
   red: boolean;
 };
 
-type PageShapes = { spans: Span[]; rules: number[] };
+/** The vertical rules of one band of the page, by the band's top edge. */
+type ColumnRow = { y: number; xs: number[] };
+
+type PageShapes = { spans: Span[]; rules: number[]; columns: ColumnRow[] };
 
 /** The text and the horizontal rules of one page of the PDF. */
 async function pageShapes(buffer: Buffer, pageIndex: number): Promise<PageShapes> {
@@ -106,7 +109,21 @@ rules = sorted({
     for d in page.get_drawings()
     if d["rect"][3] - d["rect"][1] < 2 and d["rect"][2] - d["rect"][0] > 400
 })
-print(json.dumps({"spans": spans, "rules": rules}))
+# The vertical rules, gathered per band of the page: the day-name row and
+# then each week row. These are the column boundaries, and in the row that
+# carries two dates per square they are what proves a split column is still
+# as wide as every other one.
+columns = {}
+for d in page.get_drawings():
+    x0, y0, x1, y1 = d["rect"]
+    if x1 - x0 < 2 and y1 - y0 > 10:
+        columns.setdefault(round(y0, 1), set()).add(round(x0, 2))
+bands = [
+    {"y": y, "xs": sorted(xs)}
+    for y, xs in sorted(columns.items())
+    if len(xs) >= 6
+]
+print(json.dumps({"spans": spans, "rules": rules, "columns": bands}))
 `;
   return JSON.parse(execFileSync("python3", ["-c", script], { encoding: "utf8" }));
 }
@@ -280,6 +297,39 @@ describe("the two dates stacked in one square", () => {
     const bottomRowY = numbers.get(30)!.y;
     for (const day of [25, 26, 27, 28, 29]) {
       expect(numbers.get(day)!.y, `day ${day}`).toBeLessThan(bottomRowY);
+    }
+  });
+
+  it("a split column is exactly as wide as every other column", async () => {
+    // "Why are they thinner width wise? They should be the same width just
+    // shorter in height." The two stacked columns came out 107.5pt wide in
+    // a row of 115.5pt ones, so the last row's rules did not line up with
+    // the four rows above it.
+    //
+    // The cause was `flex: 1`, which sizes a square's CONTENT box and adds
+    // padding outside it. A plain square has 4pt of padding and a stacked
+    // one has none, so the same `flex: 1` gave them outer widths 8pt apart.
+    const shapes = await pageShapes(await augustPdf(), AUG.month);
+    const bands = shapes.columns;
+    expect(bands.length).toBe(6); // day names, then five week rows
+
+    const reference = bands[0].xs;
+    for (const band of bands) {
+      for (const [index, x] of band.xs.entries()) {
+        expect(x, `rule ${index} at y ${band.y}`).toBeCloseTo(
+          reference[index],
+          1
+        );
+      }
+    }
+
+    // And the columns are genuinely even, not merely consistent.
+    const widths = reference
+      .slice(1)
+      .map((x, index) => x - reference[index])
+      .concat(reference[0]);
+    for (const width of widths) {
+      expect(width).toBeCloseTo(widths[0], 1);
     }
   });
 

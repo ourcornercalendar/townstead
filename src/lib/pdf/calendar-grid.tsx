@@ -68,6 +68,14 @@ const PALETTE = {
   scusd: "#c0140f",
 };
 
+/**
+ * One column of the week, as a share of the grid's width.
+ *
+ * Carried to ten places so that seven of them come to 100% and the grid's
+ * right edge lands on the page frame rather than a hair inside it.
+ */
+const COLUMN_WIDTH = "14.2857142857%";
+
 const styles = StyleSheet.create({
   page: {
     padding: 0,
@@ -116,7 +124,11 @@ const styles = StyleSheet.create({
     borderTopColor: PALETTE.border,
   },
   dayHeaderCell: {
-    flex: 1,
+    // The same seventh as the squares below, so the headings sit over their
+    // own columns.
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: COLUMN_WIDTH,
     paddingVertical: 4,
     textAlign: "center",
     fontSize: 9,
@@ -148,7 +160,18 @@ const styles = StyleSheet.create({
     borderTopColor: PALETTE.border,
   },
   dayCell: {
-    flex: 1,
+    // A SEVENTH OF THE WEEK, measured to the outside of the square.
+    //
+    // Not `flex: 1`. `flex: 1` sizes the *content* box and then adds padding
+    // and border outside it, so a square with padding comes out 8pt wider
+    // than one without -- which is exactly how the two stacked columns ended
+    // up 107.5pt wide in a row of 115.5pt ones. A percentage basis is
+    // measured to the outside of the square, so a column is a seventh of the
+    // week whatever padding is inside it. Both this and `stackedCell` must
+    // use the same figure; the test in six-row-months.test.ts pins it.
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: COLUMN_WIDTH,
     borderRightWidth: 0.5,
     borderRightColor: PALETTE.border,
     padding: 4,
@@ -164,10 +187,23 @@ const styles = StyleSheet.create({
   // A square inside a stacked cell: the stack draws the outer borders.
   dayCellBare: {
     borderRightWidth: 0,
+    // A bare square sits inside a HALF of a stacked cell, which lays its
+    // children out in a column -- so the basis it inherits from dayCell
+    // would set its HEIGHT, not its width, and pin it to a fourteenth of
+    // the half. It fills its half instead: the stacked cell is already a
+    // seventh of the week wide.
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    width: "100%",
   },
   // The column of the last row that carries two dates.
   stackedCell: {
-    flex: 1,
+    // The same seventh as a plain square, by the same measurement. See
+    // dayCell above for why this is not `flex: 1`.
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: COLUMN_WIDTH,
     borderRightWidth: 0.5,
     borderRightColor: PALETTE.border,
     flexDirection: "column",
